@@ -191,6 +191,7 @@ cat level3float64.go \
 | gofmt -r 'f64.AxpyUnitary -> f32.AxpyUnitary' \
 | gofmt -r 'f64.DotUnitary -> f32.DotUnitary' \
 | gofmt -r 'f64.ScalUnitary -> f32.ScalUnitary' \
+| gofmt -r 'dtrsmLeftVector -> strsmLeftVector' \
 | gofmt -r 'dtrsmLeftBlocked -> strsmLeftBlocked' \
 | gofmt -r 'dgemmSerial -> sgemmSerial' \
 | gofmt -r 'Implementation{}.Dtrsm -> Implementation{}.Strsm' \
