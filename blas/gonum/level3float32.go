@@ -574,6 +574,9 @@ func (Implementation) Ssyrk(ul blas.Uplo, tA blas.Transpose, n, k int, alpha flo
 		}
 		return
 	}
+	if useGEMMSIMD && tA != blas.NoTrans && n >= 16 && k >= 16 && ssyrkBlocked(ul, n, k, alpha, a, lda, beta, c, ldc) {
+		return
+	}
 	if tA == blas.NoTrans {
 		if ul == blas.Upper {
 			for i := 0; i < n; i++ {
@@ -632,7 +635,11 @@ func (Implementation) Ssyrk(ul blas.Uplo, tA blas.Transpose, n, k int, alpha flo
 	}
 	for i := 0; i < n; i++ {
 		ctmp := c[i*ldc : i*ldc+i+1]
-		if beta != 1 {
+		if beta == 0 {
+			for j := range ctmp {
+				ctmp[j] = 0
+			}
+		} else if beta != 1 {
 			for j := range ctmp {
 				ctmp[j] *= beta
 			}
