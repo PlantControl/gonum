@@ -24,6 +24,8 @@ func L1Norm(x []float64) (sum float64)
 //	}
 //	return sum
 //
+// If incX is zero, L1NormInc returns positive zero without accessing x.
+//
 //go:noescape
 func L1NormInc(x []float64, n, incX int) (sum float64)
 
