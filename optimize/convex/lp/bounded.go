@@ -325,6 +325,9 @@ type bounded struct {
 	iterations int
 	stop       func() bool
 	stopped    bool
+
+	densePivots int
+	panel       *pivotPanel
 }
 
 func newBounded(factor func(m, n, nnz int) basisFactor, c []float64, A mat.Matrix, b, lower, upper []float64, tol float64) *bounded {
@@ -1309,17 +1312,20 @@ func (s *bounded) pivotRow(r int) {
 		}
 	}
 	if float64(nz) > rowDensity*float64(s.m) {
+		// Amortize packing over repeated dense pivots. Short runs and
+		// matrices with few nonzeros stay in column order.
+		s.densePivots++
+		if s.densePivots == 16 && s.m >= 32 && s.n >= 128 && s.start[s.n]/s.n >= s.m/5 {
+			s.panel = s.packRows()
+		}
+		if s.panel != nil && s.panel.product(s) {
+			return
+		}
 		for j := range s.total {
 			if s.status[j] == basic || s.lower[j] == s.upper[j] {
 				continue
 			}
-			index := s.index[s.start[j]:s.start[j+1]]
-			value := s.value[s.start[j]:s.start[j+1]]
-			a := 0.0
-			for k, i := range index {
-				a += rho[i] * value[k]
-			}
-			s.arow[j] = a
+			s.arow[j] = s.columnDot(j)
 		}
 		return
 	}
@@ -1340,6 +1346,17 @@ func (s *bounded) pivotRow(r int) {
 		}
 		s.arow[s.n+i] = v * s.value[s.start[s.n+i]]
 	}
+}
+
+func (s *bounded) columnDot(j int) float64 {
+	rho := s.rho
+	index := s.index[s.start[j]:s.start[j+1]]
+	value := s.value[s.start[j]:s.start[j+1]]
+	a := 0.0
+	for k, i := range index {
+		a += rho[i] * value[k]
+	}
+	return a
 }
 
 // transpose returns the n columns of A stored by rows.
