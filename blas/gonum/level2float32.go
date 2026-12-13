@@ -596,10 +596,7 @@ func (Implementation) Strsv(ul blas.Uplo, tA blas.Transpose, d blas.Diag, n int,
 				}
 				xi := x[i]
 				atmp := a[i*lda+i+1 : i*lda+n]
-				for j, v := range atmp {
-					jv := j + i + 1
-					x[jv] -= v * xi
-				}
+				f32.AxpyUnitary(-xi, atmp, x[i+1:n])
 			}
 			return
 		}
@@ -626,9 +623,7 @@ func (Implementation) Strsv(ul blas.Uplo, tA blas.Transpose, d blas.Diag, n int,
 			}
 			xi := x[i]
 			atmp := a[i*lda : i*lda+i]
-			for j, v := range atmp {
-				x[j] -= v * xi
-			}
+			f32.AxpyUnitary(-xi, atmp, x[:i])
 		}
 		return
 	}
