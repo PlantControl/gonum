@@ -16,7 +16,7 @@ import (
 
 func TestTrsvUpdateOrder(t *testing.T) {
 	rng := rand.New(rand.NewPCG(42, 163))
-	for _, n := range []int{1, 2, 3, 7, 8, 9, 16, 17, 31, 32, 33, 63, 64, 65, 192, 257} {
+	for _, n := range []int{1, 2, 3, 7, 8, 9, 16, 17, 23, 24, 25, 31, 32, 33, 63, 64, 65, 192, 257} {
 		for _, ul := range []blas.Uplo{blas.Lower, blas.Upper} {
 			for _, diag := range []blas.Diag{blas.Unit, blas.NonUnit} {
 				lda := n + 5
@@ -86,7 +86,7 @@ func triangularReference[T float32 | float64](ul blas.Uplo, tr blas.Transpose, d
 }
 
 func BenchmarkDtrsvBasis(b *testing.B) {
-	for _, n := range []int{8, 32, 192, 512} {
+	for _, n := range []int{8, 16, 24, 32, 192, 512} {
 		rng := rand.New(rand.NewPCG(3, 41))
 		a := make([]float64, n*n)
 		input := make([]float64, n)

@@ -582,7 +582,8 @@ func (Implementation) Dtrsv(ul blas.Uplo, tA blas.Transpose, d blas.Diag, n int,
 		}
 		return
 	}
-	// Cases where a is transposed.
+	// For small orders, calls to axpy cost more than the short row updates.
+	const axpyMinOrder = 24
 	if ul == blas.Upper {
 		if incX == 1 {
 			for i := 0; i < n; i++ {
@@ -591,7 +592,13 @@ func (Implementation) Dtrsv(ul blas.Uplo, tA blas.Transpose, d blas.Diag, n int,
 				}
 				xi := x[i]
 				atmp := a[i*lda+i+1 : i*lda+n]
-				f64.AxpyUnitary(-xi, atmp, x[i+1:n])
+				if n < axpyMinOrder {
+					for j, v := range atmp {
+						x[j+i+1] -= v * xi
+					}
+				} else {
+					f64.AxpyUnitary(-xi, atmp, x[i+1:n])
+				}
 			}
 			return
 		}
@@ -618,7 +625,13 @@ func (Implementation) Dtrsv(ul blas.Uplo, tA blas.Transpose, d blas.Diag, n int,
 			}
 			xi := x[i]
 			atmp := a[i*lda : i*lda+i]
-			f64.AxpyUnitary(-xi, atmp, x[:i])
+			if n < axpyMinOrder {
+				for j, v := range atmp {
+					x[j] -= v * xi
+				}
+			} else {
+				f64.AxpyUnitary(-xi, atmp, x[:i])
+			}
 		}
 		return
 	}
