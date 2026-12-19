@@ -108,8 +108,9 @@ func (Implementation) Strsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 						}
 					}
 					if nonUnit {
-						tmp := 1 / a[i*lda+i]
-						f32.ScalUnitary(tmp, btmp)
+						for j := range btmp {
+							btmp[j] /= a[i*lda+i]
+						}
 					}
 				}
 				return
@@ -125,8 +126,9 @@ func (Implementation) Strsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 					}
 				}
 				if nonUnit {
-					tmp := 1 / a[i*lda+i]
-					f32.ScalUnitary(tmp, btmp)
+					for j := range btmp {
+						btmp[j] /= a[i*lda+i]
+					}
 				}
 			}
 			return
@@ -136,8 +138,9 @@ func (Implementation) Strsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 			for k := 0; k < m; k++ {
 				btmpk := b[k*ldb : k*ldb+n]
 				if nonUnit {
-					tmp := 1 / a[k*lda+k]
-					f32.ScalUnitary(tmp, btmpk)
+					for j := range btmpk {
+						btmpk[j] /= a[k*lda+k]
+					}
 				}
 				for ia, va := range a[k*lda+k+1 : k*lda+m] {
 					if va != 0 {
@@ -154,8 +157,9 @@ func (Implementation) Strsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		for k := m - 1; k >= 0; k-- {
 			btmpk := b[k*ldb : k*ldb+n]
 			if nonUnit {
-				tmp := 1 / a[k*lda+k]
-				f32.ScalUnitary(tmp, btmpk)
+				for j := range btmpk {
+					btmpk[j] /= a[k*lda+k]
+				}
 			}
 			for i, va := range a[k*lda : k*lda+k] {
 				if va != 0 {
@@ -231,7 +235,7 @@ func (Implementation) Strsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 	}
 }
 
-// Unlike TRSV, this path retains TRSM's ordered updates and reciprocal multiplication.
+// Unlike TRSV, this path retains TRSM's ordered updates.
 func strsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, alpha float32, a []float32, lda int, b []float32, ldb int) {
 	nonUnit := diag == blas.NonUnit
 	if trans == blas.NoTrans {
@@ -249,8 +253,7 @@ func strsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 					}
 				}
 				if nonUnit {
-					tmp := 1 / a[i*lda+i]
-					value *= tmp
+					value /= a[i*lda+i]
 				}
 				b[bi] = value
 			}
@@ -268,8 +271,7 @@ func strsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 				}
 			}
 			if nonUnit {
-				tmp := 1 / a[i*lda+i]
-				value *= tmp
+				value /= a[i*lda+i]
 			}
 			b[bi] = value
 		}
@@ -280,8 +282,7 @@ func strsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 			bk := k * ldb
 			value := b[bk]
 			if nonUnit {
-				tmp := 1 / a[k*lda+k]
-				value *= tmp
+				value /= a[k*lda+k]
 			}
 			for ia, va := range a[k*lda+k+1 : k*lda+m] {
 				if va != 0 {
@@ -300,8 +301,7 @@ func strsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 		bk := k * ldb
 		value := b[bk]
 		if nonUnit {
-			tmp := 1 / a[k*lda+k]
-			value *= tmp
+			value /= a[k*lda+k]
 		}
 		for i, va := range a[k*lda : k*lda+k] {
 			if va != 0 {
