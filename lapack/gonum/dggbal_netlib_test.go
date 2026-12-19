@@ -30,11 +30,13 @@ func TestDggbalNetlibDifferential(t *testing.T) {
 	}
 	fixtures := []struct {
 		name string
+		n    int
 		a, b []float64
 	}{
-		{name: "ScaledDense", a: scaledA, b: scaledB},
+		{name: "ScaledDense", n: n, a: scaledA, b: scaledB},
+		{name: "DecimalTie", n: 2, a: []float64{0, 0, -1, 0}, b: []float64{10, 0, 0.1, 1}},
 		{
-			name: "IsolatedEnds",
+			name: "IsolatedEnds", n: n,
 			a: []float64{
 				1, 2, 3, 4, 5,
 				0, 6, 7, 8, 9,
@@ -52,6 +54,7 @@ func TestDggbalNetlibDifferential(t *testing.T) {
 		},
 	}
 	for _, fixture := range fixtures {
+		n := fixture.n
 		for _, job := range []struct {
 			g lapack.BalanceJob
 			n byte
