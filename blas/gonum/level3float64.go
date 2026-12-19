@@ -77,6 +77,17 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		}
 		return
 	}
+	if k == 1 && d == blas.NonUnit && alpha != 1 && a[0] != 0 {
+		divideFirst := s == blas.Left && tA != blas.NoTrans
+		skipZero := s == blas.Right && tA == blas.NoTrans
+		for i := 0; i < m; i++ {
+			bi := b[i*ldb : i*ldb+n]
+			for j, x := range bi {
+				bi[j] = trsmRealScalar(alpha, x, a[0], divideFirst, skipZero)
+			}
+		}
+		return
+	}
 	if useGEMMSIMD && s == blas.Left && n == 1 {
 		dtrsmLeftVector(ul, tA, d, m, alpha, a, lda, b, ldb)
 		return
@@ -242,7 +253,7 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 	}
 }
 
-// Unlike TRSV, this path retains TRSM's ordered updates and reciprocal multiplication.
+// Unlike TRSV, this path retains TRSM's ordered updates.
 func dtrsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, alpha float64, a []float64, lda int, b []float64, ldb int) {
 	nonUnit := diag == blas.NonUnit
 	if trans == blas.NoTrans {
@@ -260,8 +271,7 @@ func dtrsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 					}
 				}
 				if nonUnit {
-					tmp := 1 / a[i*lda+i]
-					value *= tmp
+					value /= a[i*lda+i]
 				}
 				b[bi] = value
 			}
@@ -279,8 +289,7 @@ func dtrsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 				}
 			}
 			if nonUnit {
-				tmp := 1 / a[i*lda+i]
-				value *= tmp
+				value /= a[i*lda+i]
 			}
 			b[bi] = value
 		}
@@ -291,8 +300,7 @@ func dtrsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 			bk := k * ldb
 			value := b[bk]
 			if nonUnit {
-				tmp := 1 / a[k*lda+k]
-				value *= tmp
+				value /= a[k*lda+k]
 			}
 			for ia, va := range a[k*lda+k+1 : k*lda+m] {
 				if va != 0 {
@@ -311,8 +319,7 @@ func dtrsmLeftVector(ul blas.Uplo, trans blas.Transpose, diag blas.Diag, m int, 
 		bk := k * ldb
 		value := b[bk]
 		if nonUnit {
-			tmp := 1 / a[k*lda+k]
-			value *= tmp
+			value /= a[k*lda+k]
 		}
 		for i, va := range a[k*lda : k*lda+k] {
 			if va != 0 {
