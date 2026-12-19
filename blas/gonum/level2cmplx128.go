@@ -1862,7 +1862,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 					}
 					x[i] -= sum
 					if diag == blas.NonUnit {
-						x[i] /= a[i*lda]
+						x[i] = trsmDiv(x[i], a[i*lda])
 					}
 				}
 			} else {
@@ -1877,7 +1877,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 					}
 					x[ix] -= sum
 					if diag == blas.NonUnit {
-						x[ix] /= a[i*lda]
+						x[ix] = trsmDiv(x[ix], a[i*lda])
 					}
 					ix -= incX
 				}
@@ -1892,7 +1892,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 					}
 					x[i] -= sum
 					if diag == blas.NonUnit {
-						x[i] /= a[i*lda+k]
+						x[i] = trsmDiv(x[i], a[i*lda+k])
 					}
 				}
 			} else {
@@ -1907,7 +1907,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 					}
 					x[ix] -= sum
 					if diag == blas.NonUnit {
-						x[ix] /= a[i*lda+k]
+						x[ix] = trsmDiv(x[ix], a[i*lda+k])
 					}
 					ix += incX
 				}
@@ -1918,7 +1918,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for i := 0; i < n; i++ {
 					if diag == blas.NonUnit {
-						x[i] /= a[i*lda]
+						x[i] = trsmDiv(x[i], a[i*lda])
 					}
 					kk := min(k, n-i-1)
 					xi := x[i]
@@ -1930,7 +1930,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				ix := kx
 				for i := 0; i < n; i++ {
 					if diag == blas.NonUnit {
-						x[ix] /= a[i*lda]
+						x[ix] = trsmDiv(x[ix], a[i*lda])
 					}
 					kk := min(k, n-i-1)
 					xi := x[ix]
@@ -1946,7 +1946,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for i := n - 1; i >= 0; i-- {
 					if diag == blas.NonUnit {
-						x[i] /= a[i*lda+k]
+						x[i] = trsmDiv(x[i], a[i*lda+k])
 					}
 					kk := min(k, i)
 					xi := x[i]
@@ -1958,7 +1958,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				ix := kx + (n-1)*incX
 				for i := n - 1; i >= 0; i-- {
 					if diag == blas.NonUnit {
-						x[ix] /= a[i*lda+k]
+						x[ix] = trsmDiv(x[ix], a[i*lda+k])
 					}
 					kk := min(k, i)
 					xi := x[ix]
@@ -1976,7 +1976,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for i := 0; i < n; i++ {
 					if diag == blas.NonUnit {
-						x[i] /= cmplx.Conj(a[i*lda])
+						x[i] = trsmDiv(x[i], cmplx.Conj(a[i*lda]))
 					}
 					kk := min(k, n-i-1)
 					xi := x[i]
@@ -1988,7 +1988,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				ix := kx
 				for i := 0; i < n; i++ {
 					if diag == blas.NonUnit {
-						x[ix] /= cmplx.Conj(a[i*lda])
+						x[ix] = trsmDiv(x[ix], cmplx.Conj(a[i*lda]))
 					}
 					kk := min(k, n-i-1)
 					xi := x[ix]
@@ -2004,7 +2004,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for i := n - 1; i >= 0; i-- {
 					if diag == blas.NonUnit {
-						x[i] /= cmplx.Conj(a[i*lda+k])
+						x[i] = trsmDiv(x[i], cmplx.Conj(a[i*lda+k]))
 					}
 					kk := min(k, i)
 					xi := x[i]
@@ -2016,7 +2016,7 @@ func (Implementation) Ztbsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				ix := kx + (n-1)*incX
 				for i := n - 1; i >= 0; i-- {
 					if diag == blas.NonUnit {
-						x[ix] /= cmplx.Conj(a[i*lda+k])
+						x[ix] = trsmDiv(x[ix], cmplx.Conj(a[i*lda+k]))
 					}
 					kk := min(k, i)
 					xi := x[ix]
@@ -2341,7 +2341,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[i] -= c128.DotuUnitary(x[i+1:n], ap[kk+1:kk+n-i])
 					}
 					if diag == blas.NonUnit {
-						x[i] /= aii
+						x[i] = trsmDiv(x[i], aii)
 					}
 					kk -= n - i + 1
 				}
@@ -2353,7 +2353,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[ix] -= c128.DotuInc(x, ap[kk+1:kk+n-i], uintptr(n-i-1), uintptr(incX), 1, uintptr(ix+incX), 0)
 					}
 					if diag == blas.NonUnit {
-						x[ix] /= aii
+						x[ix] = trsmDiv(x[ix], aii)
 					}
 					ix -= incX
 					kk -= n - i + 1
@@ -2367,7 +2367,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[i] -= c128.DotuUnitary(x[:i], ap[kk:kk+i])
 					}
 					if diag == blas.NonUnit {
-						x[i] /= ap[kk+i]
+						x[i] = trsmDiv(x[i], ap[kk+i])
 					}
 					kk += i + 1
 				}
@@ -2378,7 +2378,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[ix] -= c128.DotuInc(x, ap[kk:kk+i], uintptr(i), uintptr(incX), 1, uintptr(kx), 0)
 					}
 					if diag == blas.NonUnit {
-						x[ix] /= ap[kk+i]
+						x[ix] = trsmDiv(x[ix], ap[kk+i])
 					}
 					ix += incX
 					kk += i + 1
@@ -2395,7 +2395,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for j := 0; j < n; j++ {
 					if diag == blas.NonUnit {
-						x[j] /= ap[kk]
+						x[j] = trsmDiv(x[j], ap[kk])
 					}
 					if n-j-1 > 0 {
 						c128.AxpyUnitary(-x[j], ap[kk+1:kk+n-j], x[j+1:n])
@@ -2406,7 +2406,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				jx := kx
 				for j := 0; j < n; j++ {
 					if diag == blas.NonUnit {
-						x[jx] /= ap[kk]
+						x[jx] = trsmDiv(x[jx], ap[kk])
 					}
 					if n-j-1 > 0 {
 						c128.AxpyInc(-x[jx], ap[kk+1:kk+n-j], x, uintptr(n-j-1), 1, uintptr(incX), 0, uintptr(jx+incX))
@@ -2420,7 +2420,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for j := n - 1; j >= 0; j-- {
 					if diag == blas.NonUnit {
-						x[j] /= ap[kk+j]
+						x[j] = trsmDiv(x[j], ap[kk+j])
 					}
 					if j > 0 {
 						c128.AxpyUnitary(-x[j], ap[kk:kk+j], x[:j])
@@ -2431,7 +2431,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				jx := kx + (n-1)*incX
 				for j := n - 1; j >= 0; j-- {
 					if diag == blas.NonUnit {
-						x[jx] /= ap[kk+j]
+						x[jx] = trsmDiv(x[jx], ap[kk+j])
 					}
 					if j > 0 {
 						c128.AxpyInc(-x[jx], ap[kk:kk+j], x, uintptr(j), 1, uintptr(incX), 0, uintptr(kx))
@@ -2450,7 +2450,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 		if incX == 1 {
 			for j := 0; j < n; j++ {
 				if diag == blas.NonUnit {
-					x[j] /= cmplx.Conj(ap[kk])
+					x[j] = trsmDiv(x[j], cmplx.Conj(ap[kk]))
 				}
 				xj := x[j]
 				k := kk + 1
@@ -2464,7 +2464,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			jx := kx
 			for j := 0; j < n; j++ {
 				if diag == blas.NonUnit {
-					x[jx] /= cmplx.Conj(ap[kk])
+					x[jx] = trsmDiv(x[jx], cmplx.Conj(ap[kk]))
 				}
 				xj := x[jx]
 				ix := jx + incX
@@ -2483,7 +2483,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 		if incX == 1 {
 			for j := n - 1; j >= 0; j-- {
 				if diag == blas.NonUnit {
-					x[j] /= cmplx.Conj(ap[kk+j])
+					x[j] = trsmDiv(x[j], cmplx.Conj(ap[kk+j]))
 				}
 				xj := x[j]
 				for i := 0; i < j; i++ {
@@ -2495,7 +2495,7 @@ func (Implementation) Ztpsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			jx := kx + (n-1)*incX
 			for j := n - 1; j >= 0; j-- {
 				if diag == blas.NonUnit {
-					x[jx] /= cmplx.Conj(ap[kk+j])
+					x[jx] = trsmDiv(x[jx], cmplx.Conj(ap[kk+j]))
 				}
 				xj := x[jx]
 				ix := kx
@@ -2790,7 +2790,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[i] -= c128.DotuUnitary(x[i+1:n], a[i*lda+i+1:i*lda+n])
 					}
 					if diag == blas.NonUnit {
-						x[i] /= aii
+						x[i] = trsmDiv(x[i], aii)
 					}
 				}
 			} else {
@@ -2801,7 +2801,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[ix] -= c128.DotuInc(x, a[i*lda+i+1:i*lda+n], uintptr(n-i-1), uintptr(incX), 1, uintptr(ix+incX), 0)
 					}
 					if diag == blas.NonUnit {
-						x[ix] /= aii
+						x[ix] = trsmDiv(x[ix], aii)
 					}
 					ix -= incX
 				}
@@ -2813,7 +2813,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[i] -= c128.DotuUnitary(x[:i], a[i*lda:i*lda+i])
 					}
 					if diag == blas.NonUnit {
-						x[i] /= a[i*lda+i]
+						x[i] = trsmDiv(x[i], a[i*lda+i])
 					}
 				}
 			} else {
@@ -2823,7 +2823,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 						x[ix] -= c128.DotuInc(x, a[i*lda:i*lda+i], uintptr(i), uintptr(incX), 1, uintptr(kx), 0)
 					}
 					if diag == blas.NonUnit {
-						x[ix] /= a[i*lda+i]
+						x[ix] = trsmDiv(x[ix], a[i*lda+i])
 					}
 					ix += incX
 				}
@@ -2838,7 +2838,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for j := 0; j < n; j++ {
 					if diag == blas.NonUnit {
-						x[j] /= a[j*lda+j]
+						x[j] = trsmDiv(x[j], a[j*lda+j])
 					}
 					if n-j-1 > 0 {
 						c128.AxpyUnitary(-x[j], a[j*lda+j+1:j*lda+n], x[j+1:n])
@@ -2848,7 +2848,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				jx := kx
 				for j := 0; j < n; j++ {
 					if diag == blas.NonUnit {
-						x[jx] /= a[j*lda+j]
+						x[jx] = trsmDiv(x[jx], a[j*lda+j])
 					}
 					if n-j-1 > 0 {
 						c128.AxpyInc(-x[jx], a[j*lda+j+1:j*lda+n], x, uintptr(n-j-1), 1, uintptr(incX), 0, uintptr(jx+incX))
@@ -2860,7 +2860,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			if incX == 1 {
 				for j := n - 1; j >= 0; j-- {
 					if diag == blas.NonUnit {
-						x[j] /= a[j*lda+j]
+						x[j] = trsmDiv(x[j], a[j*lda+j])
 					}
 					xj := x[j]
 					if j > 0 {
@@ -2871,7 +2871,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 				jx := kx + (n-1)*incX
 				for j := n - 1; j >= 0; j-- {
 					if diag == blas.NonUnit {
-						x[jx] /= a[j*lda+j]
+						x[jx] = trsmDiv(x[jx], a[j*lda+j])
 					}
 					if j > 0 {
 						c128.AxpyInc(-x[jx], a[j*lda:j*lda+j], x, uintptr(j), 1, uintptr(incX), 0, uintptr(kx))
@@ -2888,7 +2888,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 		if incX == 1 {
 			for j := 0; j < n; j++ {
 				if diag == blas.NonUnit {
-					x[j] /= cmplx.Conj(a[j*lda+j])
+					x[j] = trsmDiv(x[j], cmplx.Conj(a[j*lda+j]))
 				}
 				xj := x[j]
 				for i := j + 1; i < n; i++ {
@@ -2899,7 +2899,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			jx := kx
 			for j := 0; j < n; j++ {
 				if diag == blas.NonUnit {
-					x[jx] /= cmplx.Conj(a[j*lda+j])
+					x[jx] = trsmDiv(x[jx], cmplx.Conj(a[j*lda+j]))
 				}
 				xj := x[jx]
 				ix := jx + incX
@@ -2914,7 +2914,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 		if incX == 1 {
 			for j := n - 1; j >= 0; j-- {
 				if diag == blas.NonUnit {
-					x[j] /= cmplx.Conj(a[j*lda+j])
+					x[j] = trsmDiv(x[j], cmplx.Conj(a[j*lda+j]))
 				}
 				xj := x[j]
 				for i := 0; i < j; i++ {
@@ -2925,7 +2925,7 @@ func (Implementation) Ztrsv(uplo blas.Uplo, trans blas.Transpose, diag blas.Diag
 			jx := kx + (n-1)*incX
 			for j := n - 1; j >= 0; j-- {
 				if diag == blas.NonUnit {
-					x[jx] /= cmplx.Conj(a[j*lda+j])
+					x[jx] = trsmDiv(x[jx], cmplx.Conj(a[j*lda+j]))
 				}
 				xj := x[jx]
 				ix := kx
