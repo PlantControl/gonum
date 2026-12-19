@@ -444,6 +444,84 @@ func TestCertifyOpenColumn(t *testing.T) {
 	}
 }
 
+// The first row forces x₀ = x₂ = 0, so x₁ = 0 too. Ignoring x₀'s
+// small move against x₁'s in the direction (−1e−10, 1e6, 1) gave a ray.
+func TestBoundedSimplexTinyRayBlocker(t *testing.T) {
+	t.Parallel()
+	inf := math.Inf(1)
+	a := mat.NewDense(2, 3, []float64{
+		1, 0, 0,
+		0, 1, -1e6,
+	})
+	b := []float64{0, 0}
+	c := []float64{0, 0, -1}
+	lower := []float64{0, 0, 0}
+	upper := []float64{inf, inf, inf}
+	start, err := BoundedSimplex(c[:2], a.Slice(0, 2, 0, 2), b, lower[:2], upper[:2], 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(t *testing.T, res BoundedResult, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(res.X, lower) || res.F != 0 {
+			t.Errorf("x = %v, f = %g, want the origin", res.X, res.F)
+		}
+		if err := checkKKT(c, a, b, lower, upper, res, 1e-9); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, coeff := range []float64{1e-10, 1e-14} {
+		a.Set(0, 2, coeff)
+		t.Run(fmt.Sprintf("warm/%g", coeff), func(t *testing.T) {
+			res, err := BoundedSimplexFrom(start.Basis, c, a, b, lower, upper, 0)
+			check(t, res, err)
+		})
+		t.Run(fmt.Sprintf("cold/%g", coeff), func(t *testing.T) {
+			res, err := BoundedSimplex(c, a, b, lower, upper, 0)
+			check(t, res, err)
+		})
+		t.Run(fmt.Sprintf("primal/%g", coeff), func(t *testing.T) {
+			s := newBounded(newFactor, c, a, b, lower, upper, 1e-9)
+			if err := s.solve(); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(s.x[:s.n], lower) {
+				t.Fatalf("x = %v, want the origin", s.x[:s.n])
+			}
+		})
+	}
+}
+
+// A tiny outward movement can be dropped only if the remaining terms
+// cancel in its row. A large movement in another row is no evidence.
+func TestRecedesTinyRayEntry(t *testing.T) {
+	t.Parallel()
+	inf := math.Inf(1)
+	c := []float64{0, 0, -1}
+	lower := []float64{0, 0, 0}
+	upper := []float64{inf, inf, inf}
+	for _, test := range []struct {
+		move, a, b float64
+		want       bool
+	}{
+		{1e-10, 0, 1e-10, false},
+		{1e-14, 0, 1e-14, false},
+		{1e-10, 1, -1e6, true},
+		{1e-14, 1, -1e6, true},
+	} {
+		d := []float64{-test.move, 1e6, 1}
+		a := mat.NewDense(2, 3, []float64{1, test.a, test.b, 0, 1, -1e6})
+		s := newBounded(newFactor, c, a, []float64{0, 0}, lower, upper, 1e-9)
+		strict, weak := s.rayProof(d)
+		if strict != test.want || !test.want && weak {
+			t.Errorf("row [1 %g %g], d = %v: strict %t, weak %t, want ray %t", test.a, test.b, d, strict, weak, test.want)
+		}
+	}
+}
+
 func TestRecedes(t *testing.T) {
 	t.Parallel()
 	// x₀ - x₁ + x₂ = 0 with x₀, x₁ ≥ 0 and 0 ≤ x₂ ≤ 1, at x = (0, room, room)

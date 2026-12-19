@@ -471,11 +471,12 @@ func (s *bounded) settle() error {
 			return s.residual()
 		}
 		if s.ray != nil && s.within(s.tol) && s.residual() == nil {
-			if s.recedes(s.ray) {
+			strict, weak := s.rayProof(s.ray)
+			if strict {
 				return ErrUnbounded
 			}
 			// The ray keeps the bounds only to the tolerance of phase 1.
-			if s.weak == nil {
+			if weak && s.weak == nil {
 				s.weak = ErrUnbounded
 			}
 			s.ray = nil
@@ -1136,10 +1137,9 @@ func (s *bounded) descends(q, dir int) bool {
 }
 
 // blocker returns the row whose basic variable first reaches a bound as the
-// entering variable moves in direction dir, among the entries of alpha above
-// rounding level, and the step to it. The ratio test ignores entries below
-// the pivot tolerance, which is right unless the variable has almost no
-// room: then a small entry still ends the step at a moderate length.
+// entering variable moves in direction dir, and the step to it. When a
+// variable has almost no room, even a pivot at rounding level may stop
+// the step if the direction fails the row checks without it.
 func (s *bounded) blocker(dir int) (float64, int) {
 	big := 1.0
 	for _, a := range s.alpha {
@@ -1147,13 +1147,16 @@ func (s *bounded) blocker(dir int) (float64, int) {
 	}
 	theta, row := math.Inf(1), -1
 	for i, a := range s.alpha {
-		if math.Abs(a) <= roundTol*big {
+		if a == 0 {
 			continue
 		}
 		j := s.head[i]
 		room := s.upper[j] - s.x[j]
 		if float64(dir)*a > 0 {
 			room = s.x[j] - s.lower[j]
+		}
+		if math.Abs(a) <= roundTol*big && !s.blocksRay(a, room, big) {
+			continue
 		}
 		if t := math.Max(room, 0) / math.Abs(a); t < theta {
 			theta, row = t, i
@@ -1162,23 +1165,38 @@ func (s *bounded) blocker(dir int) (float64, int) {
 	return theta, row
 }
 
+// A nonzero move out of a bound stops immediately, however small it is
+// against the tolerance on the point.
+func (s *bounded) blocksRay(v, room, big float64) bool {
+	return room <= 0 || math.Abs(v) > big*(pivotTol*(room+s.tol))
+}
+
 // recedes reports whether the objective falls without limit along d from
 // the current point, which must be feasible: d keeps every finite bound
 // over a step that moves its largest entry by 1/pivotTol, leaves A x
 // unchanged to the accuracy asked of a solution, and lowers the cost. The
 // bound test is more than a sign test: a small entry towards a bound with
-// little room left stops the step early. Entries at rounding level against
-// the largest count as zero.
+// little room left stops the step early.
 func (s *bounded) recedes(d []float64) bool {
+	strict, _ := s.rayProof(d)
+	return strict
+}
+
+// rayProof also checks a direction from phase 1, whose entries can miss
+// their bounds by the phase 1 tolerance. A discarded entry may be small
+// against d but indispensable to cancellation in one of its rows.
+func (s *bounded) rayProof(d []float64) (strict, weak bool) {
 	big := 0.0
 	for _, v := range d {
 		big = math.Max(big, math.Abs(v))
 	}
-	r, terms, scale := s.work, s.y, s.alpha
+	r, terms, scale, clipped := s.work, s.y, s.alpha, s.rho
 	s.priced = false
 	clear(r)
 	clear(terms)
 	clear(scale)
+	clear(clipped)
+	strict = true
 	fall, size := 0.0, 0.0
 	for j, v := range d {
 		if v == 0 {
@@ -1188,8 +1206,14 @@ func (s *bounded) recedes(d []float64) bool {
 		if v < 0 {
 			room = s.x[j] - s.lower[j]
 		}
-		if math.Abs(v) > big*math.Max(pivotTol*(math.Max(room, 0)+s.tol), roundTol) {
-			return false
+		if s.blocksRay(v, room, big) {
+			if math.Abs(v) > big*roundTol {
+				strict = false
+			}
+			for k := s.start[j]; k < s.start[j+1]; k++ {
+				clipped[s.index[k]] = 1
+			}
+			continue
 		}
 		for k := s.start[j]; k < s.start[j+1]; k++ {
 			i, t := s.index[k], s.value[k]*v
@@ -1202,12 +1226,18 @@ func (s *bounded) recedes(d []float64) bool {
 	}
 	tol := math.Max(1e3*s.tol, 1e-9)
 	for i := range r {
-		// The second term covers entries of d that are rounding error.
-		if !(math.Abs(r[i]) <= tol*terms[i]+roundTol*scale[i]*big) {
-			return false
+		bound := tol * terms[i]
+		if clipped[i] == 0 {
+			bound += roundTol * scale[i] * big
+		}
+		if !(math.Abs(r[i]) <= bound) {
+			return false, false
 		}
 	}
-	return fall < -s.tol*math.Max(big, size)
+	if !(fall < -s.tol*math.Max(big, size)) {
+		return false, false
+	}
+	return strict, true
 }
 
 func (s *bounded) unbar() {
