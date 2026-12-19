@@ -200,10 +200,10 @@ func (impl Implementation) Dggbal(job lapack.BalanceJob, n int, a []float64, lda
 		for j := ilo; j <= ihi; j++ {
 			var ta, tb float64
 			if a[i*lda+j] != 0 {
-				ta = math.Log10(math.Abs(a[i*lda+j])) / basl
+				ta = dggbalLog10(math.Abs(a[i*lda+j])) / basl
 			}
 			if b[i*ldb+j] != 0 {
-				tb = math.Log10(math.Abs(b[i*ldb+j])) / basl
+				tb = dggbalLog10(math.Abs(b[i*ldb+j])) / basl
 			}
 			work[4*n+i] -= ta + tb
 			work[5*n+j] -= ta + tb
@@ -299,7 +299,7 @@ func (impl Implementation) Dggbal(job lapack.BalanceJob, n int, a []float64, lda
 			rab = math.Max(rab, math.Abs(a[i*lda+j]))
 			rab = math.Max(rab, math.Abs(b[i*ldb+j]))
 		}
-		lrab := int(math.Log10(rab+sfmin)/basl + 1)
+		lrab := int(dggbalLog10(rab+sfmin)/basl + 1)
 		ir := int(lscale[i] + math.Copysign(0.5, lscale[i]))
 		ir = min(max(ir, lsfmin), lsfmax, lsfmax-lrab)
 		lscale[i] = math.Pow(sclfac, float64(ir))
@@ -309,7 +309,7 @@ func (impl Implementation) Dggbal(job lapack.BalanceJob, n int, a []float64, lda
 			cab = math.Max(cab, math.Abs(a[j*lda+i]))
 			cab = math.Max(cab, math.Abs(b[j*ldb+i]))
 		}
-		lcab := int(math.Log10(cab+sfmin)/basl + 1)
+		lcab := int(dggbalLog10(cab+sfmin)/basl + 1)
 		jc := int(rscale[i] + math.Copysign(0.5, rscale[i]))
 		jc = min(max(jc, lsfmin), lsfmax, lsfmax-lcab)
 		rscale[i] = math.Pow(sclfac, float64(jc))
@@ -331,3 +331,21 @@ const (
 	shortLscale = "lapack: insufficient length of lscale"
 	shortRscale = "lapack: insufficient length of rscale"
 )
+
+// dggbalLog10 returns the integer logarithm of a normal decimal power.
+// A one-ulp error can move a half-integer scaling exponent to the other
+// side of the rounding threshold in DGGBAL (LAPACK 3.12, Ward's method).
+func dggbalLog10(x float64) float64 {
+	v := math.Log10(x)
+	k := math.Round(v)
+	if v == k || x < dlamchS || math.Abs(v-k) > 2*dlamchP*math.Abs(k) {
+		return v
+	}
+	p := math.Pow10(int(k))
+	// Beyond the exact integer powers 10⁰…10²², Pow10 may itself
+	// round twice. Two relative ulps here still round to k in log space.
+	if x == p || math.Abs(k) > 22 && math.Abs(x-p) <= 2*dlamchP*p {
+		return k
+	}
+	return v
+}
