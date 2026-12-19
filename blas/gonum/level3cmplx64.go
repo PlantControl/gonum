@@ -1467,10 +1467,10 @@ func (Implementation) Ctrmm(side blas.Side, uplo blas.Uplo, trans blas.Transpose
 				for i := 0; i < m; i++ {
 					bi := b[i*ldb : i*ldb+n]
 					for k := n - 1; k >= 0; k-- {
-						abik := alpha * bi[k]
-						if abik == 0 {
+						if bi[k] == 0 {
 							continue
 						}
+						abik := alpha * bi[k]
 						bi[k] = abik
 						if noUnit {
 							bi[k] *= a[k*lda+k]
@@ -1482,10 +1482,10 @@ func (Implementation) Ctrmm(side blas.Side, uplo blas.Uplo, trans blas.Transpose
 				for i := 0; i < m; i++ {
 					bi := b[i*ldb : i*ldb+n]
 					for k := 0; k < n; k++ {
-						abik := alpha * bi[k]
-						if abik == 0 {
+						if bi[k] == 0 {
 							continue
 						}
+						abik := alpha * bi[k]
 						bi[k] = abik
 						if noUnit {
 							bi[k] *= a[k*lda+k]
@@ -1601,6 +1601,26 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 
 	noConj := transA != blas.ConjTrans
 	noUnit := diag == blas.NonUnit
+	if na == 1 && noUnit && alpha != 1 && a[0] != 0 && trsmNeedsScale(alpha, a[0], b, m, n, ldb) {
+		d := a[0]
+		if !noConj {
+			d = cmplx.Conj(d)
+		}
+		divideFirst := side == blas.Left && transA != blas.NoTrans
+		skipZero := side == blas.Right && transA == blas.NoTrans
+		for i := 0; i < m; i++ {
+			bi := b[i*ldb : i*ldb+n]
+			for j, x := range bi {
+				// Preserve the operand order of fused products in mixed-range rows.
+				if side == blas.Right && uplo == blas.Upper && transA != blas.NoTrans {
+					bi[j] = trsmComplexScalar(alpha, x, d, false, false)
+				} else {
+					bi[j] = trsmComplexScalar(x, alpha, d, divideFirst, skipZero)
+				}
+			}
+		}
+		return
+	}
 	if side == blas.Left {
 		if transA == blas.NoTrans {
 			// Form  B = alpha*inv(A)*B.
@@ -1617,7 +1637,9 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						}
 					}
 					if noUnit {
-						c64.ScalUnitary(1/a[i*lda+i], bi)
+						for j := range bi {
+							bi[j] = trsmDiv(bi[j], a[i*lda+i])
+						}
 					}
 				}
 			} else {
@@ -1632,7 +1654,9 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						}
 					}
 					if noUnit {
-						c64.ScalUnitary(1/a[i*lda+i], bi)
+						for j := range bi {
+							bi[j] = trsmDiv(bi[j], a[i*lda+i])
+						}
 					}
 				}
 			}
@@ -1643,9 +1667,13 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 					bi := b[i*ldb : i*ldb+n]
 					if noUnit {
 						if noConj {
-							c64.ScalUnitary(1/a[i*lda+i], bi)
+							for j := range bi {
+								bi[j] = trsmDiv(bi[j], a[i*lda+i])
+							}
 						} else {
-							c64.ScalUnitary(1/cmplx.Conj(a[i*lda+i]), bi)
+							for j := range bi {
+								bi[j] = trsmDiv(bi[j], cmplx.Conj(a[i*lda+i]))
+							}
 						}
 					}
 					for ja, aij := range a[i*lda+i+1 : i*lda+m] {
@@ -1668,9 +1696,13 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 					bi := b[i*ldb : i*ldb+n]
 					if noUnit {
 						if noConj {
-							c64.ScalUnitary(1/a[i*lda+i], bi)
+							for j := range bi {
+								bi[j] = trsmDiv(bi[j], a[i*lda+i])
+							}
 						} else {
-							c64.ScalUnitary(1/cmplx.Conj(a[i*lda+i]), bi)
+							for j := range bi {
+								bi[j] = trsmDiv(bi[j], cmplx.Conj(a[i*lda+i]))
+							}
 						}
 					}
 					for j, aij := range a[i*lda : i*lda+i] {
@@ -1703,7 +1735,7 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 							continue
 						}
 						if noUnit {
-							bi[j] /= a[j*lda+j]
+							bi[j] = trsmDiv(bi[j], a[j*lda+j])
 						}
 						c64.AxpyUnitary(-bi[j], a[j*lda+j+1:j*lda+n], bi[j+1:n])
 					}
@@ -1719,7 +1751,7 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 							continue
 						}
 						if noUnit {
-							bi[j] /= a[j*lda+j]
+							bi[j] = trsmDiv(bi[j], a[j*lda+j])
 						}
 						c64.AxpyUnitary(-bi[j], a[j*lda:j*lda+j], bi[:j])
 					}
@@ -1735,12 +1767,12 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						if noConj {
 							bij -= c64.DotuUnitary(a[j*lda+j+1:j*lda+n], bi[j+1:n])
 							if noUnit {
-								bij /= a[j*lda+j]
+								bij = trsmDiv(bij, a[j*lda+j])
 							}
 						} else {
 							bij -= c64.DotcUnitary(a[j*lda+j+1:j*lda+n], bi[j+1:n])
 							if noUnit {
-								bij /= cmplx.Conj(a[j*lda+j])
+								bij = trsmDiv(bij, cmplx.Conj(a[j*lda+j]))
 							}
 						}
 						bi[j] = bij
@@ -1754,12 +1786,12 @@ func (Implementation) Ctrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						if noConj {
 							bij -= c64.DotuUnitary(a[j*lda:j*lda+j], bi[:j])
 							if noUnit {
-								bij /= a[j*lda+j]
+								bij = trsmDiv(bij, a[j*lda+j])
 							}
 						} else {
 							bij -= c64.DotcUnitary(a[j*lda:j*lda+j], bi[:j])
 							if noUnit {
-								bij /= cmplx.Conj(a[j*lda+j])
+								bij = trsmDiv(bij, cmplx.Conj(a[j*lda+j]))
 							}
 						}
 						bi[j] = bij
