@@ -78,6 +78,17 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		return
 	}
 	nonUnit := d == blas.NonUnit
+	if k == 1 && nonUnit && alpha != 1 && a[0] != 0 {
+		divideFirst := s == blas.Left && tA != blas.NoTrans
+		skipZero := s == blas.Right && tA == blas.NoTrans
+		for i := 0; i < m; i++ {
+			bi := b[i*ldb : i*ldb+n]
+			for j, x := range bi {
+				bi[j] = trsmRealScalar(alpha, x, a[0], divideFirst, skipZero)
+			}
+		}
+		return
+	}
 	if s == blas.Left {
 		if tA == blas.NoTrans {
 			if ul == blas.Upper {

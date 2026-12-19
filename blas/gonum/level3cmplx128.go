@@ -1581,6 +1581,26 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 
 	noConj := transA != blas.ConjTrans
 	noUnit := diag == blas.NonUnit
+	if na == 1 && noUnit && alpha != 1 && a[0] != 0 && trsmNeedsScale(alpha, a[0], b, m, n, ldb) {
+		d := a[0]
+		if !noConj {
+			d = cmplx.Conj(d)
+		}
+		divideFirst := side == blas.Left && transA != blas.NoTrans
+		skipZero := side == blas.Right && transA == blas.NoTrans
+		for i := 0; i < m; i++ {
+			bi := b[i*ldb : i*ldb+n]
+			for j, x := range bi {
+				// Preserve the operand order of fused products in mixed-range rows.
+				if side == blas.Right && uplo == blas.Upper && transA != blas.NoTrans {
+					bi[j] = trsmComplexScalar(alpha, x, d, false, false)
+				} else {
+					bi[j] = trsmComplexScalar(x, alpha, d, divideFirst, skipZero)
+				}
+			}
+		}
+		return
+	}
 	if side == blas.Left {
 		if transA == blas.NoTrans {
 			// Form  B = alpha*inv(A)*B.
