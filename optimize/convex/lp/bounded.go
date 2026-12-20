@@ -501,6 +501,9 @@ func (s *bounded) settle() error {
 			if strict {
 				return ErrUnbounded
 			}
+			if s.stopped || s.iterations >= s.limit {
+				return ErrIterationLimit
+			}
 			// The ray keeps the bounds only to the tolerance of phase 1.
 			if weak && s.weak == nil {
 				s.weak = ErrUnbounded
@@ -1106,6 +1109,9 @@ func (s *bounded) run() (err error) {
 			}
 			if s.descends(q, dir) {
 				return ErrUnbounded
+			}
+			if s.stopped || s.iterations >= s.limit {
+				return ErrIterationLimit
 			}
 			if stale {
 				continue

@@ -7,6 +7,7 @@ package lp
 import (
 	"errors"
 	"math"
+	"math/big"
 	"math/rand/v2"
 	"testing"
 
@@ -160,19 +161,14 @@ func TestBoundedSimplexPlantedClippedDirection(t *testing.T) {
 			spread = 4
 		}
 		ray := make([]float64, 29)
-		exact := plantedWithRay(rand.New(rand.NewPCG(seed, 8002)), 8, 20, plantUnbounded, spread, 0, ray)
-		if !exact.hasRay(ray[:len(exact.c)]) {
+		p := plantedWithRay(rand.New(rand.NewPCG(seed, 8002)), 8, 20, plantUnbounded, spread, 0, ray)
+		if !p.hasRay(ray[:len(p.c)]) {
 			t.Fatalf("seed %d: invalid planted ray", seed)
 		}
-		if _, err := BoundedSimplex(exact.c, exact.a, exact.b, exact.lower, exact.upper, 0); !errors.Is(err, ErrUnbounded) {
+		if _, err := BoundedSimplex(p.c, p.a, p.b, p.lower, p.upper, 0); !errors.Is(err, ErrUnbounded) {
 			t.Errorf("seed %d: %v, want ErrUnbounded", seed, err)
 		}
 
-		// Independent rounding breaks cancellation in these two cases.
-		p := planted(rand.New(rand.NewPCG(seed, 8002)), 8, 20, plantUnbounded, spread, 0)
-		if _, err := BoundedSimplex(p.c, p.a, p.b, p.lower, p.upper, 0); !errors.Is(err, ErrSingular) {
-			t.Errorf("seed %d: incompatible ray returned %v, want ErrSingular", seed, err)
-		}
 		res, err := p.primal()
 		if bad := p.check(plantUnbounded, res, err); bad != nil {
 			t.Errorf("seed %d: %v", seed, bad)
@@ -282,5 +278,49 @@ func TestBoundedSimplexColumnScaledRay(t *testing.T) {
 	limited, err := BoundedSimplexLimited(nil, p.c, p.a, p.b, p.lower, p.upper, 0, Limits{Stop: stop})
 	if !errors.Is(err, ErrIterationLimit) || limited.Iterations >= v.Iterations || calls != v.Iterations {
 		t.Errorf("stop after %d calls: got %+v, %v, calls=%d", v.Iterations, limited, err, calls)
+	}
+}
+
+// The final coefficient of a planted column can differ by one ulp when
+// the generator fuses a product with the subtraction. Freeze the decisive
+// rows from seeds 281 and 671 so every architecture tests both LPs.
+func TestBoundedSimplexClippedOneULP(t *testing.T) {
+	t.Parallel()
+	inf := math.Inf(1)
+	b, c := make([]float64, 3), []float64{0, 0, 0, -1}
+	l, h := make([]float64, 4), []float64{inf, inf, inf, inf}
+	for _, tc := range []struct {
+		seed                int
+		p, q, z, a, u, r, v float64
+	}{
+		{281, -0.6728181616110285, -0.00040925782611746643, 0x1.0f9fa580933b8p+0, 0.10318748042434293, 0.16264715846453887, 0.038047248266991025, 0.047773313306626354},
+		{671, -4.067891533134618e-05, 0.011067247322763901, -0x1.698eaefc3aac9p-7, 3.721589223379554e-06, 4.47981178754614e-06, 0.9295457518847421, 0.9308538453841656},
+	} {
+		for _, z := range []float64{tc.z, math.Nextafter(tc.z, -inf)} {
+			// With x₃=1 the first variable is −(z + p·u/a + q·v/r).
+			rat := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
+			sum := rat(z)
+			sum.Add(sum, new(big.Rat).Mul(rat(tc.p), new(big.Rat).Quo(rat(tc.u), rat(tc.a))))
+			sum.Add(sum, new(big.Rat).Mul(rat(tc.q), new(big.Rat).Quo(rat(tc.v), rat(tc.r))))
+			realRay := z != tc.z
+			if sum.Sign() == 0 || realRay != (sum.Sign() < 0) {
+				t.Fatalf("seed %d: bad fixture at %g", tc.seed, z)
+			}
+			A := mat.NewDense(3, 4, []float64{1, tc.p, tc.q, z, 0, tc.a, 0, -tc.u, 0, 0, tc.r, -tc.v})
+			parent, err := BoundedSimplex(c[:3], A.Slice(0, 3, 0, 3), b, l[:3], h[:3], 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, start := range []*Basis{nil, parent.Basis} {
+				v, err := BoundedSimplexFrom(start, c, A, b, l, h, 0)
+				if realRay {
+					if !errors.Is(err, ErrUnbounded) {
+						t.Errorf("seed %d warm=%t: want ErrUnbounded, got %v", tc.seed, start != nil, err)
+					}
+				} else if err != nil && !errors.Is(err, ErrSingular) || err == nil && (v.F != 0 || v.X[3] != 0) {
+					t.Errorf("seed %d warm=%t: singleton returned %+v %v", tc.seed, start != nil, v, err)
+				}
+			}
+		}
 	}
 }
