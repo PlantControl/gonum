@@ -366,7 +366,10 @@ func (impl Implementation) Dgges(jobvsl, jobvsr lapack.SchurComp, sort lapack.Sc
 				continue
 			}
 			var scale float64
-			if alphar[i]/safmax > cscalea/anrm || safmin/alphar[i] > anrm/cscalea {
+			// Unlike DGGES 3.12.1, skip zero real parts and zero diagonals:
+			// their quotient is NaN or zero and destroys the entire triple.
+			if alphar[i] != 0 && a[i*lda+i] != 0 &&
+				(alphar[i]/safmax > cscalea/anrm || safmin/alphar[i] > anrm/cscalea) {
 				scale = math.Abs(a[i*lda+i] / alphar[i])
 			} else if alphai[i]/safmax > cscalea/anrm || safmin/alphai[i] > anrm/cscalea {
 				scale = math.Abs(a[i*lda+i+1] / alphai[i])
