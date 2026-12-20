@@ -196,6 +196,8 @@ func (s *bounded) dual() error {
 			sign = -1
 		}
 		s.pivotRow(r)
+		cutoff := pivotTol
+	candidates:
 		cand = cand[:0]
 		for j := range s.total {
 			st := s.status[j]
@@ -203,7 +205,7 @@ func (s *bounded) dual() error {
 				continue
 			}
 			a := sign * s.arow[j]
-			if math.Abs(a) <= pivotTol {
+			if math.Abs(a) <= cutoff || cutoff == 0 && !s.rowConfirms(j, s.arow[j]) {
 				continue
 			}
 			if (st == atLower && a > 0) || (st == atUpper && a < 0) {
@@ -229,6 +231,13 @@ func (s *bounded) dual() error {
 				}
 				continue
 			}
+			if cutoff != 0 {
+				if s.sparseCertificate(rho) {
+					return ErrInfeasible
+				}
+				cutoff = 0
+				goto candidates
+			}
 			if s.certify(rho) {
 				return ErrInfeasible
 			}
@@ -240,7 +249,7 @@ func (s *bounded) dual() error {
 		}
 		s.ftran(q)
 		pivot := s.alpha[r]
-		if math.Abs(pivot) <= pivotTol || !s.stable(r) {
+		if (cutoff != 0 && math.Abs(pivot) <= pivotTol) || !s.stable(r) || (cutoff == 0 && (pivot == 0 || math.Abs(pivot-s.arow[q]) > 1e-6*math.Abs(pivot))) {
 			// The pivot row and column disagree, or the pivot is at
 			// rounding level against its column: look again on fresh
 			// factors, then leave the row until the basis changes.
