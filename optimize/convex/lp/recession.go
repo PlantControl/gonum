@@ -191,7 +191,9 @@ func (s *bounded) exactRay(d []float64, cut float64, all bool) bool {
 	}
 	rows = rows[:h]
 	head := make([]int, len(rows))
-	var mul, alpha, beta, gcd, tmp big.Int
+	var mul, alpha, beta, gcd big.Int
+	var reduce rayRowScale
+	var terms []*big.Int
 	one := big.NewInt(1)
 	for _, r := range rows {
 		var shift uint = 1074
@@ -219,8 +221,9 @@ func (s *bounded) exactRay(d []float64, cut float64, all bool) bool {
 			alpha.Quo(p[j], &gcd)
 			delete(r, j)
 			if alpha.Cmp(one) != 0 {
+				// A separate receiver lets Mul reuse its storage.
 				for _, a := range r {
-					a.Mul(a, &alpha)
+					a.Set(mul.Mul(a, &alpha))
 				}
 			}
 			for k, a := range p {
@@ -234,19 +237,11 @@ func (s *bounded) exactRay(d []float64, cut float64, all bool) bool {
 					delete(r, k)
 				}
 			}
-			gcd.SetInt64(0)
+			terms = terms[:0]
 			for _, v := range r {
-				tmp.GCD(nil, nil, &gcd, v)
-				gcd.Set(&tmp)
-				if gcd.Cmp(one) == 0 {
-					break
-				}
+				terms = append(terms, v)
 			}
-			if gcd.Cmp(one) > 0 {
-				for _, v := range r {
-					v.Quo(v, &gcd)
-				}
-			}
+			reduce.normalize(terms)
 		}
 	}
 	for i, r := range rows {
@@ -314,6 +309,41 @@ func (s *bounded) exactRay(d []float64, cut float64, all bool) bool {
 		pivot(leave, enter)
 	}
 	return false
+}
+
+type rayRowScale struct{ factor, rem, gcd, tmp big.Int }
+
+// normalize divides the nonzero entries of a row by their GCD. Start
+// with the GCD of the first pair and use the remainder of each division
+// to check whether the common factor needs to shrink.
+func (s *rayRowScale) normalize(terms []*big.Int) {
+	if len(terms) == 0 {
+		return
+	}
+	if len(terms) == 1 {
+		terms[0].SetInt64(int64(terms[0].Sign()))
+		return
+	}
+	s.factor.GCD(nil, nil, terms[0], terms[1])
+	for i, v := range terms {
+		if s.factor.BitLen() == 1 {
+			return
+		}
+		s.tmp.QuoRem(v, &s.factor, &s.rem)
+		v.Set(&s.tmp)
+		if s.rem.Sign() == 0 {
+			continue
+		}
+		// If v = q f + r, divide by g = gcd(f,r) instead. Every
+		// quotient so far must grow by f/g, including the current q.
+		s.gcd.GCD(nil, nil, &s.factor, &s.rem)
+		s.factor.Quo(&s.factor, &s.gcd)
+		for _, u := range terms[:i+1] {
+			u.Set(s.tmp.Mul(u, &s.factor))
+		}
+		v.Add(v, s.rem.Quo(&s.rem, &s.gcd))
+		s.factor.Set(&s.gcd)
+	}
 }
 
 // If W=A diag(d) has a right inverse, correct the residual in all
