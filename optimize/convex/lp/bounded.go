@@ -83,9 +83,10 @@ type Basis struct {
 // leaves A x unchanged and keeps the finite bounds. In both proofs a
 // coefficient counts as zero only at rounding level; a small one is passed
 // over only if it would take a move of more than 1e9 for it to matter.
-// When a proof holds only with every entry below 1e-9 taken for zero, the
-// other methods are tried first, and its verdict is returned if none of
-// them reaches one.
+// If a small price can move an unbounded variable, phase one checks
+// the move before concluding that the constraints are infeasible.
+// A separate search can find a decreasing direction in a finite box and
+// check it against the original constraints at a fresh feasible point.
 //
 // If A implements mat.ColNonZeroDoer, only its nonzero elements are read,
 // so a sparse A with many columns need not be stored densely.
@@ -192,6 +193,14 @@ func boundedSimplexStop(factor func(m, n, nnz int) basisFactor, start *Basis, c 
 			s.dualFirst = true
 			s.limit = share()
 			err = s.settle()
+			// A fresh feasible basis can be lost to cycling after a cold restart.
+			if err == errUnsettled && s.iterations < s.limit && s.refactor() == nil && s.within(s.tol) && s.residual() == nil {
+				if s.retryRay(factor, A, s) {
+					err = ErrUnbounded
+				} else if s.stopped || s.iterations >= budget {
+					err = ErrIterationLimit
+				}
+			}
 		}
 	}
 	if more(err) {
@@ -199,8 +208,22 @@ func boundedSimplexStop(factor func(m, n, nnz int) basisFactor, start *Basis, c 
 		s.limit = budget
 		err = s.solve()
 	}
-	if unsettled(err) && s.weak != nil {
-		err = s.weak
+	if more(err) && s.iterations < budget {
+		if s.inconsistentRow() {
+			err = ErrInfeasible
+		} else if s.weak == ErrUnbounded {
+			err = s.weak
+		} else {
+			s.limit = budget
+			if s.retryRay(factor, A, nil) {
+				err = ErrUnbounded
+			} else if s.stopped || s.iterations >= budget {
+				err = ErrIterationLimit
+			}
+		}
+	}
+	if err == nil && !s.finitePrices() {
+		err = ErrSingular
 	}
 	if err != nil {
 		if errors.Is(err, errUnsettled) {
@@ -211,6 +234,9 @@ func boundedSimplexStop(factor func(m, n, nnz int) basisFactor, start *Basis, c 
 	res := BoundedResult{X: s.x[:n:n], Dual: s.y, Iterations: s.iterations, Basis: s.basis()}
 	for j := range n {
 		res.F += c[j] * s.x[j]
+	}
+	if math.IsInf(res.F, 0) || math.IsNaN(res.F) {
+		return BoundedResult{Iterations: s.iterations}, ErrSingular
 	}
 	return res, nil
 }
@@ -252,7 +278,6 @@ const (
 // should be tried.
 var errUnsettled = errors.New("lp: no verdict")
 
-// unsettled reports whether err leaves the problem undecided.
 // halt reports whether the pivots have run out or the caller has stopped
 // the call.
 func (s *bounded) halt() bool {
@@ -265,6 +290,7 @@ func (s *bounded) halt() bool {
 	return s.stopped
 }
 
+// unsettled reports whether err leaves the problem undecided.
 func unsettled(err error) bool {
 	return err != nil && !errors.Is(err, ErrInfeasible) && !errors.Is(err, ErrUnbounded)
 }
@@ -564,6 +590,23 @@ func (s *bounded) optimal() bool {
 	return true
 }
 
+// A non-finite multiplier or price can make both sign tests in way
+// false. Only unfixed nonbasic variables have current reduced costs.
+func (s *bounded) finitePrices() bool {
+	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+	for _, v := range s.y {
+		if !finite(v) {
+			return false
+		}
+	}
+	for j := range s.n {
+		if s.status[j] != basic && s.lower[j] != s.upper[j] && (!finite(s.d[j]) || !finite(s.dtol[j])) {
+			return false
+		}
+	}
+	return true
+}
+
 // residual checks A x = b, which holds after a factorization unless the
 // basis is too ill-conditioned for its factors to mean anything.
 func (s *bounded) residual() error {
@@ -575,6 +618,9 @@ func (s *bounded) residual() error {
 		if s.x[j] == 0 {
 			continue
 		}
+		if math.IsInf(s.x[j], 0) || math.IsNaN(s.x[j]) {
+			return errUnsettled
+		}
 		for k := s.start[j]; k < s.start[j+1]; k++ {
 			t := s.value[k] * s.x[j]
 			r[s.index[k]] -= t
@@ -583,11 +629,61 @@ func (s *bounded) residual() error {
 	}
 	tol := math.Max(1e3*s.tol, 1e-9)
 	for i := range r {
-		if !(math.Abs(r[i]) <= tol*math.Max(1, size[i])) {
+		if r[i] != 0 && !(math.Abs(r[i]) <= tol*math.Max(1, size[i]) && size[i] <= math.MaxFloat64) {
 			return errUnsettled
 		}
 	}
 	return nil
+}
+
+// A failed basis search may still leave a single row outside the box.
+// Use the original bounds, including every open side.
+func (s *bounded) inconsistentRow() bool {
+	lo, hi, size := s.work, s.alpha, s.y
+	clear(lo)
+	clear(hi)
+	clear(size)
+	for j := range s.n {
+		for k := s.start[j]; k < s.start[j+1]; k++ {
+			i, a := s.index[k], s.value[k]
+			if a == 0 {
+				continue
+			}
+			l, u := s.lower[j], s.upper[j]
+			if a < 0 {
+				l, u = u, l
+			}
+			v, w := a*l, a*u
+			lo[i] += v
+			hi[i] += w
+			if !math.IsInf(v, 0) {
+				size[i] += math.Abs(v)
+			}
+			if !math.IsInf(w, 0) {
+				size[i] += math.Abs(w)
+			}
+		}
+	}
+	for i, rhs := range s.b {
+		margin := s.tol * math.Max(1, math.Abs(rhs)+size[i])
+		if lo[i] < math.Inf(1) && lo[i]-rhs > margin || hi[i] > math.Inf(-1) && rhs-hi[i] > margin {
+			return true
+		}
+	}
+	return false
+}
+
+// Near the normal boundary even the product error can underflow.
+// Scaling the operands exposes the low bits lost by the unscaled FMA.
+func lostProduct(a, b, p float64) bool {
+	if math.Abs(p) >= 0x1p-968 || a == 0 || b == 0 {
+		return false
+	}
+	if p == 0 {
+		return true
+	}
+	rem := math.FMA(a*0x1p128, b, -p*0x1p128)
+	return rem != math.FMA(a, b, -p)*0x1p128
 }
 
 // certify reports whether y proves the problem infeasible: over the bounds,
@@ -611,11 +707,23 @@ func (s *bounded) certify(y []float64) bool {
 		z, terms := 0.0, 0.0
 		for k := s.start[j]; k < s.start[j+1]; k++ {
 			t := y[s.index[k]] * s.value[k]
+			if lostProduct(y[s.index[k]], s.value[k], t) {
+				return false
+			}
 			z += t
 			terms += math.Abs(t)
 		}
+		if !(terms <= math.MaxFloat64) {
+			return false
+		}
 		if math.Abs(z) <= roundTol*terms {
-			continue
+			if terms == 0 || s.status[j] == basic {
+				continue
+			}
+			z = s.precisePrice(j, y)
+			if z == 0 {
+				continue
+			}
 		}
 		l, u := s.lower[j], s.upper[j]
 		if z < 0 {
@@ -634,10 +742,14 @@ func (s *bounded) certify(y []float64) bool {
 			size += math.Abs(z * u)
 		}
 	}
+	if !(size <= math.MaxFloat64) {
+		return false
+	}
 	margin := s.tol * math.Max(1, size)
 	for _, side := range [][2]float64{{rhs - hi, openHi}, {lo - rhs, openLo}} {
 		gap, open := side[0], side[1]
-		if gap <= margin {
+		// A move outside floating-point range is not a proof of infeasibility.
+		if gap <= margin || open > 0 && math.IsInf(gap/open, 1) {
 			continue
 		}
 		if open <= pivotTol*gap {
@@ -648,6 +760,92 @@ func (s *bounded) certify(y []float64) bool {
 		// the gap.
 		if open <= pivotTol && s.weak == nil {
 			s.weak = ErrInfeasible
+		}
+	}
+	return false
+}
+
+// The recession cone contains a decreasing direction if and only if
+// its intersection with any positive-width box around zero does.
+// Balance nonzero costs first. On the last restart, scaling the box
+// by column norms can resolve rays hidden by large coefficients.
+// Check the direction and a fresh feasible point in the original LP.
+func (s *bounded) retryRay(factor func(m, n, nnz int) basisFactor, a mat.Matrix, point *bounded) bool {
+	n := s.n
+	lo, hi := make([]float64, n), make([]float64, n)
+	attempt := func(p *bounded, solve func() error) bool {
+		if s.halt() {
+			return false
+		}
+		p.limit, p.iterations, p.stop = s.limit, s.iterations, s.stop
+		err := solve()
+		s.iterations, s.stopped = p.iterations, p.stopped
+		return err == nil && !s.stopped
+	}
+	passes := 2
+	if point == nil {
+		passes++
+	}
+	for pass := range passes {
+		open, scaled := false, false
+		for j := range n {
+			if !math.IsInf(s.lower[j], -1) && !math.IsInf(s.upper[j], 1) {
+				continue
+			}
+			open = true
+			scale := 1.
+			switch pass {
+			case 0:
+				scale = math.Abs(s.c[j])
+			case 2:
+				scale = 0
+				for k := s.start[j]; k < s.start[j+1]; k++ {
+					scale = math.Max(scale, math.Abs(s.value[k]))
+				}
+			}
+			width := 1.0
+			if scale > 0 && scale <= math.MaxFloat64 {
+				width = math.Ldexp(1, min(1023, -math.Ilogb(scale)))
+				scaled = scaled || width != 1
+			}
+			if math.IsInf(s.lower[j], -1) {
+				lo[j] = -width
+			}
+			if math.IsInf(s.upper[j], 1) {
+				hi[j] = width
+			}
+		}
+		if !open || s.stopped || s.iterations >= s.limit {
+			return false
+		}
+		if !scaled && pass != 1 {
+			continue
+		}
+		ray := newBounded(factor, s.c[:n], a, make([]float64, s.m), lo, hi, s.tol)
+		if !attempt(ray, ray.solve) || !ray.falls() {
+			continue
+		}
+		if point == nil {
+			feasible := func() bool {
+				return (point.fresh || point.refactor() == nil) && point.within(s.tol) && point.residual() == nil
+			}
+			point = newBounded(factor, s.c[:n], a, s.b, s.lower[:n], s.upper[:n], s.tol)
+			if !point.warm(point.slackBasis()) || !attempt(point, point.reach) || !feasible() {
+				if s.stopped || s.iterations >= s.limit {
+					return false
+				}
+				point = newBounded(factor, make([]float64, n), a, s.b, s.lower[:n], s.upper[:n], s.tol)
+				if !attempt(point, point.solve) || !feasible() {
+					return false
+				}
+				copy(point.c, s.c)
+			}
+		}
+		point.limit, point.iterations, point.stop = s.limit, s.iterations, s.stop
+		ok := point.recedes(ray.x)
+		s.iterations, s.stopped = point.iterations, point.stopped
+		if ok {
+			return true
 		}
 	}
 	return false
@@ -865,6 +1063,15 @@ func (s *bounded) run() (err error) {
 			exact = true
 		}
 		q, dir := s.enter()
+		if q < 0 && first && exact {
+			q, dir = s.openImprovement()
+			if q >= 0 && !s.fresh {
+				if err := s.refactor(); err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if q < 0 {
 			if exact {
 				return nil
@@ -882,6 +1089,12 @@ func (s *bounded) run() (err error) {
 		gain := math.Abs(s.d[q])
 		s.ftran(q)
 		theta, row, flip := s.ratio(q, dir)
+		if row >= 0 && math.Abs(s.alpha[row]) <= pivotTol && !s.fresh {
+			if err := s.refactor(); err != nil {
+				return err
+			}
+			continue
+		}
 		if math.IsInf(theta, 1) {
 			// Confirm the ray on a fresh factorization and against the
 			// problem data. If only stale factors showed it, go on.
@@ -903,7 +1116,7 @@ func (s *bounded) run() (err error) {
 				exact = true
 			}
 			s.ftran(q)
-			if theta, row = s.blocker(dir); row < 0 {
+			if theta, row = s.blocker(q, dir); row < 0 {
 				return errUnsettled
 			}
 		}
@@ -1054,6 +1267,35 @@ func (s *bounded) enter() (q, dir int) {
 	return q, dir
 }
 
+// A phase-one price below the optimality tolerance can still remove
+// the entire infeasibility through an open column. Ignore cancellation
+// at the scale of the products forming that price.
+func (s *bounded) openImprovement() (q, dir int) {
+	q = -1
+	best := 0.
+	for j := range s.n {
+		d := s.d[j]
+		if s.status[j] == basic || !(math.Abs(d) > best) {
+			continue
+		}
+		way := 1
+		if d > 0 {
+			way = -1
+		}
+		if way > 0 && !math.IsInf(s.upper[j], 1) || way < 0 && !math.IsInf(s.lower[j], -1) {
+			continue
+		}
+		sum := 0.
+		for k := s.start[j]; k < s.start[j+1]; k++ {
+			sum += math.Abs(s.y[s.index[k]] * s.value[k])
+		}
+		if math.Abs(d) > roundTol*sum || math.Abs(d+s.precisePrice(j, s.y)) <= 1e-6*math.Abs(d) {
+			q, dir, best = j, way, math.Abs(d)
+		}
+	}
+	return q, dir
+}
+
 // way returns the direction in which nonbasic j prices out by its reduced
 // cost in d, or 0 if it does not.
 func (s *bounded) way(j int) int {
@@ -1140,11 +1382,7 @@ func (s *bounded) descends(q, dir int) bool {
 // entering variable moves in direction dir, and the step to it. When a
 // variable has almost no room, even a pivot at rounding level may stop
 // the step if the direction fails the row checks without it.
-func (s *bounded) blocker(dir int) (float64, int) {
-	big := 1.0
-	for _, a := range s.alpha {
-		big = math.Max(big, math.Abs(a))
-	}
+func (s *bounded) blocker(q, dir int) (float64, int) {
 	theta, row := math.Inf(1), -1
 	for i, a := range s.alpha {
 		if a == 0 {
@@ -1155,10 +1393,10 @@ func (s *bounded) blocker(dir int) (float64, int) {
 		if float64(dir)*a > 0 {
 			room = s.x[j] - s.lower[j]
 		}
-		if math.Abs(a) <= roundTol*big && !s.blocksRay(a, room, big) {
-			continue
-		}
 		if t := math.Max(room, 0) / math.Abs(a); t < theta {
+			if math.Abs(a) <= pivotTol && s.fresh && !s.realPivot(q, i) {
+				continue
+			}
 			theta, row = t, i
 		}
 	}
@@ -1171,73 +1409,44 @@ func (s *bounded) blocksRay(v, room, big float64) bool {
 	return room <= 0 || math.Abs(v) > big*(pivotTol*(room+s.tol))
 }
 
-// recedes reports whether the objective falls without limit along d from
-// the current point, which must be feasible: d keeps every finite bound
-// over a step that moves its largest entry by 1/pivotTol, leaves A x
-// unchanged to the accuracy asked of a solution, and lowers the cost. The
-// bound test is more than a sign test: a small entry towards a bound with
-// little room left stops the step early.
-func (s *bounded) recedes(d []float64) bool {
-	strict, _ := s.rayProof(d)
-	return strict
+// Check a tiny pivot by solving from the other side. A small
+// product can be genuine even below the absolute pivot tolerance.
+func (s *bounded) realPivot(q, row int) bool {
+	rho := s.rho
+	clear(rho)
+	rho[row] = 1
+	s.lu.btran(rho)
+	return s.rowConfirms(q, s.alpha[row])
 }
 
-// rayProof also checks a direction from phase 1, whose entries can miss
-// their bounds by the phase 1 tolerance. A discarded entry may be small
-// against d but indispensable to cancellation in one of its rows.
-func (s *bounded) rayProof(d []float64) (strict, weak bool) {
-	big := 0.0
-	for _, v := range d {
-		big = math.Max(big, math.Abs(v))
+// An addition error can be the entire movement of a constrained variable.
+// Accumulate the errors of both the rounded product t=a*b and the sum.
+func sumProduct(sum, lo, a, b, t float64) (float64, float64) {
+	v := sum + t
+	u := v - sum
+	return v, lo + (((sum - (v - u)) + (t - u)) + math.FMA(a, b, -t))
+}
+
+func (s *bounded) precisePrice(j int, y []float64) float64 {
+	sum, lo := 0., 0.
+	for k := s.start[j]; k < s.start[j+1]; k++ {
+		a, b := s.value[k], y[s.index[k]]
+		sum, lo = sumProduct(sum, lo, a, b, float64(a*b))
 	}
-	r, terms, scale, clipped := s.work, s.y, s.alpha, s.rho
-	s.priced = false
-	clear(r)
-	clear(terms)
-	clear(scale)
-	clear(clipped)
-	strict = true
-	fall, size := 0.0, 0.0
-	for j, v := range d {
-		if v == 0 {
-			continue
-		}
-		room := s.upper[j] - s.x[j]
-		if v < 0 {
-			room = s.x[j] - s.lower[j]
-		}
-		if s.blocksRay(v, room, big) {
-			if math.Abs(v) > big*roundTol {
-				strict = false
-			}
-			for k := s.start[j]; k < s.start[j+1]; k++ {
-				clipped[s.index[k]] = 1
-			}
-			continue
-		}
-		for k := s.start[j]; k < s.start[j+1]; k++ {
-			i, t := s.index[k], s.value[k]*v
-			r[i] += t
-			terms[i] += math.Abs(t)
-			scale[i] = math.Max(scale[i], math.Abs(s.value[k]))
-		}
-		fall += s.c[j] * v
-		size += math.Abs(s.c[j] * v)
+	return sum + lo
+}
+
+func (s *bounded) rowConfirms(q int, a float64) bool {
+	z, size := 0.0, 0.0
+	for k := s.start[q]; k < s.start[q+1]; k++ {
+		v := s.rho[s.index[k]] * s.value[k]
+		z += v
+		size += math.Abs(v)
 	}
-	tol := math.Max(1e3*s.tol, 1e-9)
-	for i := range r {
-		bound := tol * terms[i]
-		if clipped[i] == 0 {
-			bound += roundTol * scale[i] * big
-		}
-		if !(math.Abs(r[i]) <= bound) {
-			return false, false
-		}
+	if math.Abs(z) <= roundTol*size {
+		z = s.precisePrice(q, s.rho)
 	}
-	if !(fall < -s.tol*math.Max(big, size)) {
-		return false, false
-	}
-	return strict, true
+	return z != 0 && math.Abs(z-a) <= 1e-6*math.Abs(a)
 }
 
 func (s *bounded) unbar() {
@@ -1417,19 +1626,22 @@ func (s *bounded) ratio(q, dir int) (float64, int, bool) {
 		delta := -float64(dir) * s.alpha[i]
 		j := s.head[i]
 		switch {
-		case delta < -pivotTol && !math.IsInf(s.lower[j], -1):
+		case delta < 0 && !math.IsInf(s.lower[j], -1):
 			return (s.x[j] - s.lower[j] + slack) / -delta
-		case delta > pivotTol && !math.IsInf(s.upper[j], 1):
+		case delta > 0 && !math.IsInf(s.upper[j], 1):
 			return (s.upper[j] - s.x[j] + slack) / delta
 		}
 		return math.Inf(1)
 	}
 	// Harris pass 1: the largest step with bounds relaxed by tol.
 	// Only rows with a nonzero pivot entry can limit the step.
-	relaxed := math.Inf(1)
+	relaxed, tiny := math.Inf(1), math.Inf(1)
 	s.rows = s.rows[:0]
 	for i, a := range s.alpha {
 		if math.Abs(a) <= pivotTol {
+			if a != 0 {
+				tiny = math.Min(tiny, limit(i, s.tol))
+			}
 			continue
 		}
 		s.rows = append(s.rows, i)
@@ -1440,6 +1652,11 @@ func (s *bounded) ratio(q, dir int) (float64, int, bool) {
 		return relaxed, -1, false
 	}
 	if flip <= relaxed {
+		if tiny < flip {
+			if theta, row := s.blocker(q, dir); row >= 0 && theta < flip {
+				return theta, row, false
+			}
+		}
 		return flip, -1, true
 	}
 	if math.IsInf(relaxed, 1) {
@@ -1467,5 +1684,11 @@ func (s *bounded) ratio(q, dir int) (float64, int, bool) {
 	if row < 0 {
 		return math.Inf(1), -1, false
 	}
-	return math.Max(limit(row, 0), 0), row, false
+	theta := math.Max(limit(row, 0), 0)
+	if tiny < theta {
+		if t, i := s.blocker(q, dir); i >= 0 && t < theta {
+			return t, i, false
+		}
+	}
+	return theta, row, false
 }

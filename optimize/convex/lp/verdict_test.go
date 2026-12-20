@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -39,8 +40,18 @@ type plantedLP struct {
 // right-hand side beyond their reach; an unbounded one adds a column that
 // cancels a few columns with no upper bound and whose cost falls along
 // them. Coefficients spread over 10^spread, and each row is scaled by up to
-// 10^rowScale, which changes neither the verdict nor the objective.
+// 10^rowScale. Independent rounding of these coefficients may disrupt
+// the intended cancellation. Use plantedWithRay to preserve it exactly.
 func planted(rnd *rand.Rand, m, n, kind int, spread, rowScale float64) plantedLP {
+	return plantedWithRay(rnd, m, n, kind, spread, rowScale, nil)
+}
+
+// A non-nil ray requests exact row cancellation in an unbounded problem.
+// Products lie on a 2⁻⁵⁰ grid and their sum has magnitude at most six.
+// Scaling each row by a power of two keeps all three products and the
+// added column exact.
+func plantedWithRay(rnd *rand.Rand, m, n, kind int, spread, rowScale float64, ray []float64) plantedLP {
+	clear(ray)
 	type entry struct {
 		i int
 		v float64
@@ -50,6 +61,9 @@ func planted(rnd *rand.Rand, m, n, kind int, spread, rowScale float64) plantedLP
 	var lower, upper, x0 []float64
 	mag := func() float64 {
 		v := math.Pow(10, -spread*rnd.Float64())
+		if ray != nil {
+			v = math.Round(v*0x1p42) * 0x1p-42
+		}
 		if rnd.IntN(2) == 0 {
 			v = -v
 		}
@@ -172,12 +186,19 @@ func planted(rnd *rand.Rand, m, n, kind int, spread, rowScale float64) plantedLP
 		acc := map[int]float64{}
 		cd := 0.0
 		picked := 0
+		if ray != nil {
+			ray[len(cols)] = 1
+		}
 		for j := range cols {
 			if !math.IsInf(upper[j], 1) || picked >= 3 || rnd.IntN(2) != 0 {
 				continue
 			}
 			picked++
 			d := 0.5 + 1.5*rnd.Float64()
+			if ray != nil {
+				d = math.Round(d*256) / 256
+				ray[j] = d
+			}
 			cd += c[j] * d
 			for _, e := range cols[j] {
 				acc[e.i] -= e.v * d
@@ -198,6 +219,9 @@ func planted(rnd *rand.Rand, m, n, kind int, spread, rowScale float64) plantedLP
 	scale := make([]float64, rows)
 	for i := range scale {
 		scale[i] = math.Pow(10, rowScale*rnd.Float64())
+		if ray != nil {
+			scale[i] = math.Exp2(math.Round(math.Log2(scale[i])))
+		}
 		b[i] *= scale[i]
 	}
 	a := &cscMatrix{m: rows, n: len(cols), start: []int{0}}
@@ -319,6 +343,59 @@ func (p plantedLP) primal() (BoundedResult, error) {
 		res.F += p.c[j] * s.x[j]
 	}
 	return res, nil
+}
+
+func TestBoundedSimplexPlantedRay(t *testing.T) {
+	t.Parallel()
+	seeds := 60
+	if testing.Short() {
+		seeds = 10
+	}
+	for _, size := range [][2]int{{3, 5}, {8, 20}, {20, 60}, {40, 120}} {
+		m, n := size[0], size[1]
+		ray := make([]float64, m+n+1)
+		for _, spread := range []float64{0, 4, 6} {
+			for _, scale := range []float64{0, 3, 6} {
+				for seed := range seeds {
+					rnd := rand.New(rand.NewPCG(uint64(seed), uint64(1000*m+plantUnbounded)))
+					p := plantedWithRay(rnd, m, n, plantUnbounded, spread, scale, ray)
+					if !p.hasRay(ray[:len(p.c)]) {
+						t.Fatalf("spread %g scale %g m=%d seed %d: invalid planted ray", spread, scale, m, seed)
+					}
+					r, err := BoundedSimplex(p.c, p.a, p.b, p.lower, p.upper, 0)
+					if e := p.check(plantUnbounded, r, err); e != nil {
+						t.Errorf("spread %g scale %g m=%d seed %d: %v", spread, scale, m, seed, e)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Verify the stored coefficients independently of the floating-point solver.
+func (p plantedLP) hasRay(ray []float64) bool {
+	residual := make([]big.Rat, p.a.m)
+	var sum, x, y, term big.Rat
+	for j, d := range ray {
+		if d == 0 {
+			continue
+		}
+		if d > 0 && !math.IsInf(p.upper[j], 1) || d < 0 && !math.IsInf(p.lower[j], -1) {
+			return false
+		}
+		x.SetFloat64(d)
+		sum.Add(&sum, term.Mul(&x, y.SetFloat64(p.c[j])))
+		for k := p.a.start[j]; k < p.a.start[j+1]; k++ {
+			r := &residual[p.a.index[k]]
+			r.Add(r, term.Mul(&x, y.SetFloat64(p.a.value[k])))
+		}
+	}
+	for i := range residual {
+		if residual[i].Sign() != 0 {
+			return false
+		}
+	}
+	return sum.Sign() < 0
 }
 
 // No verdict may contradict the construction of the problem, by any route:
