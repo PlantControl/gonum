@@ -7,6 +7,7 @@ package lp
 import (
 	"errors"
 	"math"
+	"math/big"
 
 	"plantcontrol.org/v1/gonum/mat"
 )
@@ -698,6 +699,32 @@ func lostProduct(a, b, p float64) bool {
 // every entry below the pivot tolerance taken for zero is recorded as
 // weak.
 func (s *bounded) certify(y []float64) bool {
+	return s.boxContradiction(y, false)
+}
+
+// Roundoff in a dense triangular solve can spread a few nonzero
+// multipliers into unrelated rows. Drop small terms only in y, then
+// test this new certificate without overlooking any open column.
+func (s *bounded) sparseCertificate(y []float64) bool {
+	var peak float64
+	for _, v := range y {
+		peak = math.Max(peak, math.Abs(v))
+	}
+	if !(peak > 0 && peak <= math.MaxFloat64) {
+		return false
+	}
+	changed := false
+	for i, v := range y {
+		if v != 0 && math.Abs(v) <= roundTol*peak {
+			v = 0
+			changed = true
+		}
+		s.work[i] = v
+	}
+	return changed && s.boxContradiction(s.work, true)
+}
+
+func (s *bounded) boxContradiction(y []float64, strict bool) bool {
 	rhs, size := 0.0, 0.0
 	for i, v := range y {
 		rhs += v * s.b[i]
@@ -720,10 +747,20 @@ func (s *bounded) certify(y []float64) bool {
 			return false
 		}
 		if math.Abs(z) <= roundTol*terms {
-			if terms == 0 || s.status[j] == basic {
+			if terms == 0 || !strict && s.status[j] == basic {
 				continue
 			}
+			if strict && (math.IsInf(s.lower[j], -1) || math.IsInf(s.upper[j], 1)) {
+				return false
+			}
 			z = s.precisePrice(j, y)
+			if math.Abs(z) <= roundTol*roundTol*terms {
+				var ok bool
+				z, ok = s.exactPrice(j, y)
+				if !ok {
+					return false
+				}
+			}
 			if z == 0 {
 				continue
 			}
@@ -732,21 +769,29 @@ func (s *bounded) certify(y []float64) bool {
 		if z < 0 {
 			l, u = u, l
 		}
+		magnitude := math.Abs(z)
+		if strict {
+			magnitude = terms
+		}
 		if math.IsInf(l, 0) {
 			openLo = math.Max(openLo, math.Abs(z))
 		} else {
 			lo += z * l
-			size += math.Abs(z * l)
+			size += magnitude * math.Abs(l)
 		}
 		if math.IsInf(u, 0) {
 			openHi = math.Max(openHi, math.Abs(z))
 		} else {
 			hi += z * u
-			size += math.Abs(z * u)
+			size += magnitude * math.Abs(u)
 		}
 	}
 	if !(size <= math.MaxFloat64) {
 		return false
+	}
+	if strict {
+		margin := math.Max(roundTol, s.tol) * math.Max(1, size)
+		return openHi == 0 && rhs-hi > margin || openLo == 0 && lo-rhs > margin
 	}
 	margin := s.tol * math.Max(1, size)
 	for _, side := range [][2]float64{{rhs - hi, openHi}, {lo - rhs, openLo}} {
@@ -1440,6 +1485,20 @@ func (s *bounded) precisePrice(j int, y []float64) float64 {
 		sum, lo = sumProduct(sum, lo, a, b, float64(a*b))
 	}
 	return sum + lo
+}
+
+// A price can cancel beyond even the compensated dot product. At
+// that point verify the stored coefficients before dropping a column.
+// The caller has checked that every product has finite magnitude.
+func (s *bounded) exactPrice(j int, y []float64) (float64, bool) {
+	var sum, a, b big.Rat
+	for k := s.start[j]; k < s.start[j+1]; k++ {
+		a.SetFloat64(s.value[k])
+		b.SetFloat64(y[s.index[k]])
+		sum.Add(&sum, a.Mul(&a, &b))
+	}
+	v, _ := sum.Float64()
+	return v, v != 0 || sum.Sign() == 0
 }
 
 func (s *bounded) rowConfirms(q int, a float64) bool {

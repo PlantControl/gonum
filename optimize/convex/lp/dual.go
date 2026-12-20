@@ -232,6 +232,9 @@ func (s *bounded) dual() error {
 				continue
 			}
 			if cutoff != 0 {
+				if s.sparseCertificate(rho) {
+					return ErrInfeasible
+				}
 				cutoff = 0
 				goto candidates
 			}

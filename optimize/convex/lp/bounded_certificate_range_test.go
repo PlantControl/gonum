@@ -37,3 +37,44 @@ func TestCertifyOverflow(t *testing.T) {
 		t.Errorf("primal solve: x=%g err=%v, want x=2^-1023 or no verdict", s.x[0], err)
 	}
 }
+
+func TestSparseCertificateOpenPrice(t *testing.T) {
+	t.Parallel()
+	inf := math.Inf(1)
+	c, b, l, h := make([]float64, 3), []float64{2, 0}, make([]float64, 3), []float64{1, inf, inf}
+	for _, v := range []float64{0, -0x1p-50, 0x1p-50, 0x1p-600} {
+		// x₀+v*x₁=2 with x₀≤1 and x₁=x₂≥0 is feasible for any v>0.
+		a := mat.NewDense(2, 3, []float64{1, v, 0, 0, 1, -1})
+		s := newBounded(newFactor, c, a, b, l, h, 1e-9)
+		for _, sign := range []float64{-1, 1} {
+			y := []float64{sign, -sign * 0x1p-50}
+			if got := s.sparseCertificate(y); got != (v <= 0) || s.weak != nil {
+				t.Errorf("price=%g y=%v: certificate=%t weak=%v, want %t", v, y, got, s.weak, v <= 0)
+			}
+		}
+	}
+}
+
+func TestCertifyCancellingBoundedColumn(t *testing.T) {
+	t.Parallel()
+	// x=(1,1,1) solves the system. The first column's price is 1.
+	// A compensated dot product still loses it in the low part.
+	a := mat.NewDense(6, 3, []float64{
+		0x1p160, -0x1p160, 0,
+		0x1p60, 0, -0x1p60,
+		1, 0, 0,
+		-0x1p160, 0x1p160, 0,
+		-0x1p60, 0, 0x1p60,
+		0, 0, 0,
+	})
+	for _, upper := range []float64{1, math.Inf(1)} {
+		for _, sign := range []float64{-1, 1} {
+			b := []float64{0, 0, 1, 0, 0, 0}
+			y := []float64{sign, sign, sign, sign, sign, sign * 0x1p-50}
+			s := newBounded(newFactor, make([]float64, 3), a, b, make([]float64, 3), []float64{upper, 1, 1}, 1e-9)
+			if full, trimmed := s.certify(y), s.sparseCertificate(y); full || trimmed || s.weak != nil {
+				t.Errorf("upper=%g sign=%g: feasible system; full=%t trimmed=%t weak=%v", upper, sign, full, trimmed, s.weak)
+			}
+		}
+	}
+}
