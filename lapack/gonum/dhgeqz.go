@@ -162,6 +162,10 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 
 	const maxit = 30
 	totalMaxit := maxit * (ihi - ilo + 1)
+	first, last := ilo, ihi
+	sweepScale, sweepTol := ascale, atol
+	hmin := safmin
+	rms := anorm / float64(max(1, in))
 	iiter := 0    // Iterations since last eigenvalue.
 	eshift := 0.0 // Exceptional shift accumulator.
 
@@ -175,7 +179,7 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 		if ilast == ilo {
 			goto deflateReal
 		}
-		if math.Abs(h[ilast*ldh+ilast-1]) <= math.Max(safmin,
+		if math.Abs(h[ilast*ldh+ilast-1]) <= math.Max(hmin,
 			ulp*(math.Abs(h[ilast*ldh+ilast])+math.Abs(h[(ilast-1)*ldh+ilast-1]))) {
 			h[ilast*ldh+ilast-1] = 0
 			goto deflateReal
@@ -189,7 +193,7 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 			bi := blas64.Implementation()
 			for j := ilast - 1; j >= ilo; j-- {
 				ilazro := j == ilo
-				if !ilazro && math.Abs(h[j*ldh+j-1]) <= math.Max(safmin,
+				if !ilazro && math.Abs(h[j*ldh+j-1]) <= math.Max(hmin,
 					ulp*(math.Abs(h[j*ldh+j])+math.Abs(h[(j-1)*ldh+j-1]))) {
 					h[j*ldh+j-1] = 0
 					ilazro = true
@@ -366,10 +370,29 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 			}
 		}
 
+		// DHGEQZ can split too early or underflow the quadratic shift to
+		// zero if an isolated or deflated block dominates the pencil.
+		// Rescale only when the entire active block is smaller than
+		// the RMS entry of the original H.
+		if first != ifirst || last != ilast {
+			first, last = ifirst, ilast
+			sweepScale, sweepTol = ascale, atol
+			if math.Abs(h[first*ldh+first]) < rms && math.Abs(h[last*ldh+last]) < rms {
+				norm := impl.Dlanhs(lapack.Frobenius, last-first+1, h[first*ldh+first:], ldh, nil)
+				if norm < rms {
+					norm = math.Max(safmin, norm)
+					sweepScale = 1 / norm
+					sweepTol = ulp * norm
+					// A subnormal subdiagonal can still be significant.
+					hmin = math.Min(hmin, sweepTol)
+				}
+			}
+		}
+
 		// Do one QZ sweep.
 		if wi == 0 || ilast-ifirst+1 < 3 {
 			safmax := 1 / safmin
-			temp := math.Min(ascale, 1) * (0.5 * safmax)
+			temp := math.Min(sweepScale, 1) * (0.5 * safmax)
 			scale := 1.0
 			if s1 > temp {
 				scale = temp / s1
@@ -390,7 +413,7 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 					temp /= tempr
 					temp2 /= tempr
 				}
-				if math.Abs((ascale*h[(j+1)*ldh+j])*temp) <= ascale*atol*temp2 {
+				if math.Abs((sweepScale*h[(j+1)*ldh+j])*temp) <= sweepScale*sweepTol*temp2 {
 					istart = j
 					break
 				}
@@ -399,7 +422,7 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 				h, ldh, t, ldt, q, ldq, z, ldz, istart, s1, wr)
 		} else {
 			impl.doQZSweepDouble(ilschr, ilq, ilz, n, ifirst, ilast, ifrstm, ilastm,
-				h, ldh, t, ldt, q, ldq, z, ldz, ascale, bscale, safmin)
+				h, ldh, t, ldt, q, ldq, z, ldz, sweepScale, bscale, safmin)
 		}
 	}
 
@@ -524,6 +547,16 @@ func (impl Implementation) doQZSweepDouble(ilschr, ilq, ilz bool, n, ifirst, ila
 	ascale, bscale, safmin float64) {
 
 	istart := ifirst
+
+	// A subnormal bulge can disappear during the chase. Scaling the
+	// active square by a power of two preserves the rotations.
+	if root := math.Sqrt(safmin); ascale > 1/root {
+		m := ilast - ifirst + 1
+		block := h[ifirst*ldh+ifirst:]
+		impl.Dlascl(lapack.UpperHessenberg, 0, 0, root, 1, m, m, block, ldh)
+		defer impl.Dlascl(lapack.UpperHessenberg, 0, 0, 1, root, m, m, block, ldh)
+		ascale *= root
+	}
 
 	// Compute first column of double-shift polynomial using LAPACK's
 	// numerically stable formula based on scaled pencil entries.
