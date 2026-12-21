@@ -6,6 +6,7 @@ package mat
 
 import (
 	"math"
+	"math/bits"
 
 	"plantcontrol.org/v1/gonum/blas"
 	"plantcontrol.org/v1/gonum/blas/blas64"
@@ -709,29 +710,93 @@ rows:
 	return nil
 }
 
+// Pivots within a strongly connected component preserve the pattern
+// of reachable entries. Check for direct two-way edges before looking
+// for longer paths through the nonzero entries of A.
+func expSupport(a blas64.General, swaps []int) []int {
+	for i, j := range swaps {
+		if i != j && (a.Data[i*a.Stride+j] == 0 || a.Data[j*a.Stride+i] == 0) {
+			return expPaths(a)
+		}
+	}
+	return nil
+}
+
+func expPaths(a blas64.General) []int {
+	n := a.Rows
+	words := (n + bits.UintSize - 1) / bits.UintSize
+	reach := getInts(n*words, true)
+	for i := range n {
+		for j, x := range a.Data[i*a.Stride : i*a.Stride+n] {
+			if x != 0 {
+				reach[i*words+j/bits.UintSize] |= 1 << (j % bits.UintSize)
+			}
+		}
+	}
+	// Warshall's transitive closure for paths of positive length.
+	for k := range n {
+		row := reach[k*words : (k+1)*words]
+		for i := range n {
+			dst := reach[i*words : (i+1)*words]
+			if dst[k/bits.UintSize]&(1<<(k%bits.UintSize)) != 0 {
+				for j, x := range row {
+					dst[j] |= x
+				}
+			}
+		}
+	}
+	return reach
+}
+
+// Where no positive power of A can contribute, exp(A) and phi(A)
+// both equal the identity. Remove fill from pivoting before doubling.
+func restoreExpSupport(a blas64.General, reach []int) {
+	n := a.Rows
+	words := (n + bits.UintSize - 1) / bits.UintSize
+	for i := range n {
+		row := a.Data[i*a.Stride : i*a.Stride+n]
+		for j := range row {
+			if reach[i*words+j/bits.UintSize]&(1<<(j%bits.UintSize)) != 0 {
+				continue
+			}
+			row[j] = 0
+			if i == j {
+				row[j] = 1
+			}
+		}
+	}
+}
 func (m *Dense) expPade(v, u, plus, work *Dense, cols []int, inputs *Dense, s int) {
 	plus.Add(v, u)
 	u.Sub(v, u)
-	if inputs == nil {
-		_ = m.Solve(u, plus)
-		for ; s > 0; s-- {
-			m.Mul(m, m)
-		}
-		return
-	}
-	// For U=A W the same denominator V-U gives both the exponential
-	// and the Padé approximation to phi(A), (V-U)^{-1} 2W. Double with
-	// phi(2A)=(I+exp(A))phi(A)/2.
 	var lu LU
 	lu.Factorize(u)
+	reach := expSupport(m.mat, lu.swaps)
 	_ = lu.SolveTo(m, false, plus)
-	_ = lu.SolveTo(v, false, work)
-	v.Scale(2, v)
+	if inputs != nil {
+		// For U=A W the same denominator V-U gives both the exponential
+		// and the Padé approximation to phi(A), (V-U)^{-1} 2W.
+		_ = lu.SolveTo(v, false, work)
+		v.Scale(2, v)
+	}
+	if reach != nil {
+		restoreExpSupport(m.mat, reach)
+		if inputs != nil {
+			restoreExpSupport(v.mat, reach)
+		}
+		putInts(reach)
+	}
 	for ; s > 0; s-- {
-		u.Mul(m, v)
-		v.Add(v, u)
-		v.Scale(0.5, v)
+		if inputs != nil {
+			// phi(2A)=(I+exp(A))phi(A)/2.
+			u.Mul(m, v)
+			v.Add(v, u)
+			v.Scale(0.5, v)
+		}
 		m.Mul(m, m)
+	}
+	if inputs == nil {
+		return
 	}
 	u.Reset()
 	u.Mul(v, inputs)
