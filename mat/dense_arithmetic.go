@@ -534,6 +534,28 @@ func (m *Dense) Exp(a Matrix) {
 		}
 		return
 	}
+	const theta13 = 5.4
+	var cols []int
+	var inputs *Dense
+	// Through sqrt(2) no scaling is needed and the Padé denominator is
+	// column diagonally dominant. For the orders used here b[k]/b[0] is
+	// largest at order 9, where sum_{k>0} b[k] sqrt(2)^k / b[0] < 0.999.
+	if n1 > math.Sqrt2 {
+		cols = expInputColumns(a1.mat, n1, theta13)
+		if len(cols) > 0 {
+			defer putInts(cols)
+			inputs = getDenseWorkspace(r, len(cols), false)
+			defer putDenseWorkspace(inputs)
+			for i := range r {
+				for k, j := range cols {
+					idx := i*a1.mat.Stride + j
+					inputs.mat.Data[i*inputs.mat.Stride+k] = a1.mat.Data[idx]
+					a1.mat.Data[idx] = 0
+				}
+			}
+			n1 = min(n1, a1.Norm(1))
+		}
+	}
 	for i, t := range pade {
 		if n1 > t.theta {
 			continue
@@ -558,21 +580,16 @@ func (m *Dense) Exp(a Matrix) {
 			blas64.Axpy(t.b[2*j+2], pvec, vvec)
 			blas64.Axpy(t.b[2*j+3], pvec, uvec)
 		}
+		if inputs != nil {
+			a2.Copy(u)
+		}
 		u.Mul(a1, u)
-
-		// Use p as a workspace here and
-		// rename u for the second call's
-		// receiver.
-		vmu, vpu := u, p
-		vpu.Add(v, u)
-		vmu.Sub(v, u)
-
-		_ = m.Solve(vmu, vpu)
+		m.expPade(v, u, p, a2, cols, inputs, 0)
 		return
 	}
 
 	// Remaining Padé table line.
-	const theta13 = 5.4
+
 	b := [...]float64{
 		64764752532480000, 32382376266240000, 7771770303897600, 1187353796428800,
 		129060195264000, 10559470521600, 670442572800, 33522128640,
@@ -628,19 +645,102 @@ func (m *Dense) Exp(a Matrix) {
 	blas64.Axpy(b[5], a4vec, uvec)
 	blas64.Axpy(b[3], a2vec, uvec)
 	blas64.Axpy(b[1], ivec, uvec)
+	if inputs != nil {
+		a2.Copy(u)
+	}
 	u.Mul(u, a1)
+	m.expPade(v, u, i, a2, cols, inputs, int(s))
+}
 
-	// Use i as a workspace here and
-	// rename u for the second call's
-	// receiver.
-	vmu, vpu := u, i
-	vpu.Add(v, u)
-	vmu.Sub(v, u)
+// If row j vanishes, column j can enter a positive power only once.
+// In a basis with these columns last, exp([A B; 0 0]) has upper-right
+// block phi(A) B, where phi(z) = (exp(z)-1)/z. Apply B last so neither
+// its magnitude nor the range within a column forces scaling.
+func expInputColumns(a blas64.General, norm, theta float64) []int {
+	var cols []int
+	trailing, pivot := true, false
+	var largest float64
+	column := func(j int) float64 {
+		var sum float64
+		for i := range a.Rows {
+			sum += math.Abs(a.Data[i*a.Stride+j])
+		}
+		return sum
+	}
+rows:
+	for j := a.Rows - 1; j >= 0; j-- {
+		if a.Data[j*a.Stride+j] != 0 {
+			trailing = false
+			continue
+		}
+		for _, x := range a.Data[j*a.Stride : j*a.Stride+a.Cols] {
+			if x != 0 {
+				trailing = false
+				continue rows
+			}
+		}
+		sum := column(j)
+		if sum == 0 {
+			continue
+		}
+		pivot = pivot || !trailing
+		largest = max(largest, sum)
+		if cols == nil {
+			cols = getInts(a.Cols, false)[:0]
+		}
+		cols = append(cols, j)
+	}
+	if cols == nil || pivot {
+		return cols
+	}
+	// Trailing inputs cannot pivot into state rows. Separate them only
+	// if the remaining columns need fewer squarings.
+	if largest >= norm && norm > theta {
+		limit := math.Ldexp(theta, int(math.Ceil(math.Log2(norm/theta)))-1)
+		for j := range cols[len(cols)-1] {
+			if column(j) > limit {
+				putInts(cols)
+				return nil
+			}
+		}
+		return cols
+	}
+	putInts(cols)
+	return nil
+}
 
-	_ = m.Solve(vmu, vpu)
-
+func (m *Dense) expPade(v, u, plus, work *Dense, cols []int, inputs *Dense, s int) {
+	plus.Add(v, u)
+	u.Sub(v, u)
+	if inputs == nil {
+		_ = m.Solve(u, plus)
+		for ; s > 0; s-- {
+			m.Mul(m, m)
+		}
+		return
+	}
+	// For U=A W the same denominator V-U gives both the exponential
+	// and the Padé approximation to phi(A), (V-U)^{-1} 2W. Double with
+	// phi(2A)=(I+exp(A))phi(A)/2.
+	var lu LU
+	lu.Factorize(u)
+	_ = lu.SolveTo(m, false, plus)
+	_ = lu.SolveTo(v, false, work)
+	v.Scale(2, v)
 	for ; s > 0; s-- {
+		u.Mul(m, v)
+		v.Add(v, u)
+		v.Scale(0.5, v)
 		m.Mul(m, m)
+	}
+	u.Reset()
+	u.Mul(v, inputs)
+	for l, j := range cols {
+		for i := range m.mat.Rows {
+			if i != j {
+				m.mat.Data[i*m.mat.Stride+j] = u.mat.Data[i*u.mat.Stride+l]
+			}
+		}
 	}
 }
 
