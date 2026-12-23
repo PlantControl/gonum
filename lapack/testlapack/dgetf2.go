@@ -18,6 +18,8 @@ type Dgetf2er interface {
 }
 
 func Dgetf2Test(t *testing.T, impl Dgetf2er) {
+	testDgetfTinyPivot(t, impl.Dgetf2)
+
 	rnd := rand.New(rand.NewPCG(1, 1))
 	for _, test := range []struct {
 		m, n, lda int
@@ -192,5 +194,36 @@ func checkPLU(t *testing.T, ok bool, m, n, lda int, ipiv []int, factorized, orig
 			return
 		}
 		t.Error("PLU multiplication does not match original matrix.")
+	}
+}
+
+func testDgetfTinyPivot(t *testing.T, factor func(m, n int, a []float64, lda int, ipiv []int) bool) {
+	t.Helper()
+	const p = 0x1p-1025
+	for _, n := range []int{3, 67} {
+		lda := n + 2
+		a := make([]float64, n*lda)
+		for i := range n {
+			a[i*lda+i] = 1
+		}
+		j := n - 3
+		a[j*lda+j] = p
+		a[(j+1)*lda+j] = p / 2
+		a[(j+2)*lda+j] = -p / 4
+		pivot := j
+		if n > 3 {
+			pivot = j + 1
+			for k := j; k < n; k++ {
+				a[j*lda+k], a[pivot*lda+k] = a[pivot*lda+k], a[j*lda+k]
+			}
+		}
+		ipiv := make([]int, n)
+		if !factor(n, n, a, lda, ipiv) {
+			t.Errorf("n=%d: nonsingular matrix reported singular", n)
+			continue
+		}
+		if ipiv[j] != pivot || a[j*lda+j] != p || a[(j+1)*lda+j] != 0.5 || a[(j+2)*lda+j] != -0.25 {
+			t.Errorf("n=%d: pivot row %d, column [%g %g %g], want row %d, [%g 0.5 -0.25]", n, ipiv[j], a[j*lda+j], a[(j+1)*lda+j], a[(j+2)*lda+j], pivot, p)
+		}
 	}
 }
