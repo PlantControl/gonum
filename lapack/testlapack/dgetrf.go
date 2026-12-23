@@ -14,6 +14,8 @@ type Dgetrfer interface {
 }
 
 func DgetrfTest(t *testing.T, impl Dgetrfer) {
+	testDgetfTinyPivot(t, impl.Dgetrf)
+
 	rnd := rand.New(rand.NewPCG(1, 1))
 	for _, test := range []struct {
 		m, n, lda int

@@ -309,7 +309,7 @@ Solve:
 			} else {
 				if j < n-1 {
 					bi.Daxpy(n-j-1, -x[j]*tscal, a[(j+1)*lda+j:], lda, x[j+1:], 1)
-					i := j + bi.Idamax(n-j-1, x[j+1:], 1)
+					i := j + 1 + bi.Idamax(n-j-1, x[j+1:], 1)
 					xmax = math.Abs(x[i])
 				}
 			}

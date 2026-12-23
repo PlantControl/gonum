@@ -76,8 +76,8 @@ func (Implementation) Dgetf2(m, n int, a []float64, lda int, ipiv []int) (ok boo
 				if math.Abs(aj) >= sfmin {
 					bi.Dscal(m-j-1, 1/aj, a[(j+1)*lda+j:], lda)
 				} else {
-					for i := 0; i < m-j-1; i++ {
-						a[(j+1)*lda+j] = a[(j+1)*lda+j] / a[lda*j+j]
+					for i := j + 1; i < m; i++ {
+						a[i*lda+j] /= aj
 					}
 				}
 			}
