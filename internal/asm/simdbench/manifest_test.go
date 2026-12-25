@@ -14,7 +14,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,11 +21,7 @@ import (
 )
 
 func TestAMD64SIMDCandidateCoverage(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("could not locate manifest test")
-	}
-	asmRoot := filepath.Dir(filepath.Dir(filename))
+	asmRoot := ".."
 
 	want := make([]string, len(AMD64Assembly))
 	for i, entry := range AMD64Assembly {
@@ -140,11 +135,7 @@ func checkPortableSIMDBuildConstraint(t *testing.T, path string) {
 }
 
 func TestAMD64BenchmarkCoverage(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("could not locate manifest test")
-	}
-	path := filepath.Join(filepath.Dir(filename), "coverage_simd_test.go")
+	path := "coverage_simd_test.go"
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -197,11 +188,7 @@ func reachesSIMD(name string, direct map[string]bool, calls map[string]map[strin
 }
 
 func TestAMD64AssemblyManifest(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("could not locate manifest test")
-	}
-	asmRoot := filepath.Dir(filepath.Dir(filename))
+	asmRoot := ".."
 
 	want := make([]string, len(AMD64Assembly))
 	for i, entry := range AMD64Assembly {
