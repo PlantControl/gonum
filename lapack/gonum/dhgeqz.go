@@ -15,6 +15,7 @@ import (
 // This implementation follows DHGEQZ in Reference LAPACK 3.12.1 at commit
 // 6ec7f2bc4ecf4c4a93496aa2fa519575bc0e39ca, adapted to Gonum's row-major
 // storage and panic/bool error contracts. See THIRD_PARTY_LICENSES/LAPACK-LICENSE.
+// Unlike DHGEQZ, it accumulates every exceptional shift.
 //
 // Dhgeqz computes the eigenvalues of a real matrix pair (H,T) where H is upper
 // Hessenberg and T is upper triangular, using the double-shift QZ method.
@@ -331,7 +332,10 @@ func (impl Implementation) Dhgeqz(job lapack.SchurJob, compq, compz lapack.Schur
 		if iiter%10 == 0 {
 			if float64(totalMaxit)*safmin*math.Abs(h[ilast*ldh+ilast-1]) <
 				math.Abs(t[(ilast-1)*ldt+ilast-1]) {
-				eshift = h[ilast*ldh+ilast-1] / t[(ilast-1)*ldt+ilast-1]
+				// DHGEQZ replaces eshift here. If H - eshift*T is orthogonal up to
+				// scaling, the sweep reproduces H up to signs and the same shift
+				// would be chosen again until the iteration limit.
+				eshift += h[ilast*ldh+ilast-1] / t[(ilast-1)*ldt+ilast-1]
 			} else {
 				eshift += 1 / (safmin * float64(totalMaxit))
 			}
