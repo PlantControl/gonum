@@ -1243,6 +1243,68 @@ func TestNorm(t *testing.T) {
 	}
 }
 
+func TestNormDistanceScaling(t *testing.T) {
+	t.Parallel()
+	const tol = 1e-14
+	inf, nan := math.Inf(1), math.NaN()
+	for _, test := range []struct {
+		s    []float64
+		L    float64
+		want float64
+	}{
+		// Powers that overflow or underflow with a representable norm.
+		{s: []float64{0x1p300}, L: 4, want: 0x1p300},
+		{s: []float64{0x1p-300}, L: 4, want: 0x1p-300},
+		{s: []float64{0, -0x1p300, 0}, L: 4, want: 0x1p300},
+		{s: []float64{0, -0x1p-300, 0}, L: 4, want: 0x1p-300},
+		{s: []float64{0x1p300, 0x1p300, -0x1p300, 0x1p300}, L: 4, want: 0x1p300 * math.Sqrt2},
+		{s: []float64{0x1p-300, 0x1p-300, -0x1p-300, 0x1p-300}, L: 4, want: 0x1p-300 * math.Sqrt2},
+		{s: []float64{3 * 0x1p400, 4 * 0x1p400, 5 * 0x1p400}, L: 3, want: 6 * 0x1p400},
+		{s: []float64{3 * 0x1p-400, 4 * 0x1p-400, 5 * 0x1p-400}, L: 3, want: 6 * 0x1p-400},
+		{s: []float64{0x1p-900, 0x1p-900}, L: 1.5, want: 0x1p-900 * math.Cbrt(4)},
+		{s: []float64{math.MaxFloat64}, L: 1.5, want: math.MaxFloat64},
+		{s: []float64{math.SmallestNonzeroFloat64}, L: 3, want: math.SmallestNonzeroFloat64},
+		// Powers that are subnormal, and so inexact, but not zero.
+		{s: []float64{0x1.8p-268}, L: 4, want: 0x1.8p-268},
+		// Only the sum of the powers overflows.
+		{s: []float64{0x1.8p255, 0x1.8p255, 0x1.8p255, 0x1.8p255}, L: 4, want: 0x1.8p255 * math.Sqrt2},
+		// Large L tends to the maximum.
+		{s: []float64{2, 1, 0.5}, L: 5000, want: 2},
+		{s: []float64{0.5, 0.25}, L: 5000, want: 0.5},
+		// The norm itself overflows.
+		{s: []float64{math.MaxFloat64, math.MaxFloat64}, L: 4, want: inf},
+		// Ordinary magnitudes, including L < 1.
+		{s: []float64{3, -4, 5}, L: 3, want: 6},
+		{s: []float64{1, 4}, L: 0.5, want: 9},
+		// Zero and nonfinite elements.
+		{s: []float64{0, 0, 0}, L: 4, want: 0},
+		{s: []float64{inf, 1}, L: 4, want: inf},
+		{s: []float64{0x1p300, -inf}, L: 4, want: inf},
+		{s: []float64{nan, 1}, L: 4, want: nan},
+		{s: []float64{nan, 0x1p300}, L: 4, want: nan},
+		{s: []float64{inf, nan}, L: 4, want: nan},
+		// L outside the positive finite range is not rescaled.
+		{s: []float64{2, 2}, L: -1, want: 1},
+		{s: []float64{0, 2}, L: -1, want: 0},
+		{s: []float64{1, 2}, L: 0, want: inf},
+		{s: []float64{1, 2}, L: nan, want: nan},
+	} {
+		zero := make([]float64, len(test.s))
+		for _, got := range []struct {
+			name string
+			val  float64
+		}{
+			{"Norm(s, L)", Norm(test.s, test.L)},
+			{"Distance(s, 0, L)", Distance(test.s, zero, test.L)},
+			{"Distance(0, s, L)", Distance(zero, test.s, test.L)},
+		} {
+			if !scalar.Same(got.val, test.want) && !scalar.EqualWithinRel(got.val, test.want, tol) {
+				t.Errorf("unexpected %s for s=%v L=%v: got:%v want:%v", got.name, test.s, test.L, got.val, test.want)
+			}
+		}
+	}
+}
+
 func TestProd(t *testing.T) {
 	t.Parallel()
 	s := []float64{}

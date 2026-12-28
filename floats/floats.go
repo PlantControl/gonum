@@ -204,6 +204,9 @@ func Distance(s, t []float64, L float64) float64 {
 	for i, v := range s {
 		norm += math.Pow(math.Abs(t[i]-v), L)
 	}
+	if powSumUnsafe(norm, L) {
+		return scaledNorm(len(s), func(i int) float64 { return math.Abs(t[i] - s[i]) }, L)
+	}
 	return math.Pow(norm, 1/L)
 }
 
@@ -595,9 +598,6 @@ func NearestIdxForSpan(n int, l, u float64, v float64) int {
 // Does not correctly compute the zero norm (use Count).
 func Norm(s []float64, L float64) float64 {
 	// Should this complain if L is not positive?
-	// Should this be done in log space for better numerical stability?
-	//	would be more cost
-	//	maybe only if L is high?
 	if len(s) == 0 {
 		return 0
 	}
@@ -620,7 +620,40 @@ func Norm(s []float64, L float64) float64 {
 	for _, val := range s {
 		norm += math.Pow(math.Abs(val), L)
 	}
+	if powSumUnsafe(norm, L) {
+		return scaledNorm(len(s), func(i int) float64 { return math.Abs(s[i]) }, L)
+	}
 	return math.Pow(norm, 1/L)
+}
+
+// minPowSum is the smallest sum of powers that Norm and Distance accept
+// without rescaling. Below it, powers lost to underflow could affect the
+// result.
+const minPowSum = 0x1p-900
+
+// powSumUnsafe reports whether sum, a sum of L-th powers of magnitudes, may
+// have been damaged by overflow or underflow in a way that scaling can repair.
+func powSumUnsafe(sum, L float64) bool {
+	return 0 < L && (math.IsInf(sum, 1) || sum < minPowSum)
+}
+
+// scaledNorm returns the L norm of the n magnitudes given by abs, for
+// 0 < L < +Inf. It divides the magnitudes by the largest one before taking
+// powers, so no power overflows and the largest is exactly 1. The magnitudes
+// must not be NaN.
+func scaledNorm(n int, abs func(i int) float64, L float64) float64 {
+	var scale float64
+	for i := range n {
+		scale = math.Max(scale, abs(i))
+	}
+	if scale == 0 || math.IsInf(scale, 1) {
+		return scale
+	}
+	var sum float64
+	for i := range n {
+		sum += math.Pow(abs(i)/scale, L)
+	}
+	return scale * math.Pow(sum, 1/L)
 }
 
 // Prod returns the product of the elements of the slice.
