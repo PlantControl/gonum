@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SIZE 8
 
@@ -36,23 +37,23 @@
 #define BETA X14
 
 #define INIT4 \
-	MOVDDUP (X_PTR), X8            \
-	MOVDDUP (X_PTR)(INC_X*1), X9   \
-	MOVDDUP (X_PTR)(INC_X*2), X10  \
-	MOVDDUP (X_PTR)(INC3_X*1), X11 \
-	MULPD   ALPHA, X8              \
-	MULPD   ALPHA, X9              \
-	MULPD   ALPHA, X10             \
+	DUP_LOW((X_PTR), X8)            \
+	DUP_LOW((X_PTR)(INC_X*1), X9)   \
+	DUP_LOW((X_PTR)(INC_X*2), X10)  \
+	DUP_LOW((X_PTR)(INC3_X*1), X11) \
+	MULPD   ALPHA, X8               \
+	MULPD   ALPHA, X9               \
+	MULPD   ALPHA, X10              \
 	MULPD   ALPHA, X11
 
 #define INIT2 \
-	MOVDDUP (X_PTR), X8          \
-	MOVDDUP (X_PTR)(INC_X*1), X9 \
-	MULPD   ALPHA, X8            \
+	DUP_LOW((X_PTR), X8)          \
+	DUP_LOW((X_PTR)(INC_X*1), X9) \
+	MULPD   ALPHA, X8             \
 	MULPD   ALPHA, X9
 
 #define INIT1 \
-	MOVDDUP (X_PTR), X8 \
+	DUP_LOW((X_PTR), X8) \
 	MULPD   ALPHA, X8
 
 #define KERNEL_LOAD4 \
@@ -274,7 +275,7 @@ TEXT ·GemvT(SB), NOSPLIT, $32-128
 	CMPQ N, $0
 	JE   end
 
-	MOVDDUP alpha+16(FP), ALPHA
+	DUP_LOW(alpha+16(FP), ALPHA)
 
 	MOVQ x_base+56(FP), X_PTR
 	MOVQ y_base+96(FP), Y_PTR
@@ -311,7 +312,7 @@ TEXT ·GemvT(SB), NOSPLIT, $32-128
 	COMISD beta+88(FP), X0
 	JE     gemv_clear
 
-	MOVDDUP beta+88(FP), BETA
+	DUP_LOW(beta+88(FP), BETA)
 	SHRQ    $3, M
 	JZ      scal4
 
@@ -545,7 +546,7 @@ inc:  // Algorithm for incX != 0 ( split loads in kernel )
 	COMISD beta+88(FP), X0
 	JE     inc_gemv_clear
 
-	MOVDDUP beta+88(FP), BETA
+	DUP_LOW(beta+88(FP), BETA)
 	SHRQ    $2, M
 	JZ      inc_scal2
 

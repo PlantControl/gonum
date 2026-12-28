@@ -5,8 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
-
-#define HADDPS_SUM_SUM    LONG $0xC07C0FF2 // @ HADDPS X0, X0
+#include "sse3_amd64.h"
 
 #define X_PTR SI
 #define Y_PTR DI
@@ -100,7 +99,7 @@ dot_tail: // do {
 	JNZ   dot_tail           // } while --TAIL > 0
 
 dot_end:
-	HADDPS_SUM_SUM        // SUM = \sum{ SUM[i] }
-	HADDPS_SUM_SUM
+	HADD_PS(SUM, SUM, X2) // SUM = \sum{ SUM[i] }
+	HADD_PS(SUM, SUM, X2)
 	MOVSS SUM, sum+48(FP) // return SUM
 	RET

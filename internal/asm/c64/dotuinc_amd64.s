@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define MOVSHDUP_X3_X2    LONG $0xD3160FF3 // MOVSHDUP X3, X2
 #define MOVSHDUP_X5_X4    LONG $0xE5160FF3 // MOVSHDUP X5, X4
@@ -34,6 +35,7 @@
 
 // func DotuInc(x, y []complex64, n, incX, incY, ix, iy uintptr) (sum complex64)
 TEXT ·DotuInc(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·dotuIncGeneric)
 	MOVQ x_base+0(FP), X_PTR     // X_PTR = &x
 	MOVQ y_base+24(FP), Y_PTR    // Y_PTR = &y
 	PXOR SUM, SUM                // SUM = 0

@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SIZE 8
 
@@ -34,24 +35,24 @@
 #define ALPHA X0
 
 #define LOAD4 \
-	PREFETCHNTA (X_PTR )(INC_X*8)     \
-	MOVDDUP     (X_PTR), X1           \
-	MOVDDUP     (X_PTR)(INC_X*1), X2  \
-	MOVDDUP     (X_PTR)(INC_X*2), X3  \
-	MOVDDUP     (X_PTR)(INC3_X*1), X4 \
-	MULPD       ALPHA, X1             \
-	MULPD       ALPHA, X2             \
-	MULPD       ALPHA, X3             \
+	PREFETCHNTA (X_PTR )(INC_X*8)  \
+	DUP_LOW((X_PTR), X1)           \
+	DUP_LOW((X_PTR)(INC_X*1), X2)  \
+	DUP_LOW((X_PTR)(INC_X*2), X3)  \
+	DUP_LOW((X_PTR)(INC3_X*1), X4) \
+	MULPD       ALPHA, X1          \
+	MULPD       ALPHA, X2          \
+	MULPD       ALPHA, X3          \
 	MULPD       ALPHA, X4
 
 #define LOAD2 \
-	MOVDDUP (X_PTR), X1          \
-	MOVDDUP (X_PTR)(INC_X*1), X2 \
-	MULPD   ALPHA, X1            \
+	DUP_LOW((X_PTR), X1)          \
+	DUP_LOW((X_PTR)(INC_X*1), X2) \
+	MULPD   ALPHA, X1             \
 	MULPD   ALPHA, X2
 
 #define LOAD1 \
-	MOVDDUP (X_PTR), X1 \
+	DUP_LOW((X_PTR), X1) \
 	MULPD   ALPHA, X1
 
 #define KERNEL_LOAD4 \
@@ -252,7 +253,7 @@ TEXT ·Ger(SB), NOSPLIT, $0
 	CMPQ N, $0
 	JE   end
 
-	MOVDDUP alpha+16(FP), ALPHA
+	DUP_LOW(alpha+16(FP), ALPHA)
 
 	MOVQ x_base+24(FP), X_PTR
 	MOVQ y_base+56(FP), Y_PTR
@@ -301,7 +302,7 @@ r4c4:
 	JNZ  r4c4
 
 	// Reload ALPHA after it's clobbered by STORE_4x4
-	MOVDDUP alpha+16(FP), ALPHA
+	DUP_LOW(alpha+16(FP), ALPHA)
 
 r4c2:
 	TESTQ $2, N_DIM
@@ -465,7 +466,7 @@ inc_r4c4:
 	JNZ  inc_r4c4
 
 	// Reload ALPHA after it's clobbered by STORE_4x4
-	MOVDDUP alpha+16(FP), ALPHA
+	DUP_LOW(alpha+16(FP), ALPHA)
 
 inc_r4c2:
 	TESTQ $2, N_DIM

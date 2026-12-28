@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SIZE 8
 
@@ -107,7 +108,7 @@
 	ADDQ   $2*SIZE, A_PTR
 
 #define KERNEL_4x1 \
-	MOVDDUP (X_PTR), X12        \
+	DUP_LOW((X_PTR), X12)       \
 	MOVSD   (A_PTR), X4         \
 	MOVHPD  (A_PTR)(LDA*1), X4  \
 	MOVSD   (A_PTR)(LDA*2), X5  \
@@ -171,7 +172,7 @@
 	ADDQ   $2*SIZE, A_PTR
 
 #define KERNEL_2x1 \
-	MOVDDUP (X_PTR), X12       \
+	DUP_LOW((X_PTR), X12)      \
 	MOVSD   (A_PTR), X8        \
 	MOVHPD  (A_PTR)(LDA*1), X8 \
 	MULPD   X12, X8            \
@@ -217,11 +218,11 @@
 	ADDQ  $SIZE, A_PTR
 
 #define STORE1 \
-	HADDPD X0, X0      \
-	MOVSD  (Y_PTR), X4 \
-	MULSD  ALPHA, X0   \
-	MULSD  BETA, X4    \
-	ADDSD  X0, X4      \
+	HADD_PD(X0, X0, X4) \
+	MOVSD  (Y_PTR), X4  \
+	MULSD  ALPHA, X0    \
+	MULSD  BETA, X4     \
+	ADDSD  X0, X4       \
 	MOVSD  X4, (Y_PTR)
 
 // func GemvN(m, n int,
@@ -238,8 +239,8 @@ TEXT ·GemvN(SB), NOSPLIT, $32-128
 	CMPQ N, $0
 	JE   end
 
-	MOVDDUP alpha+16(FP), ALPHA
-	MOVDDUP beta+88(FP), BETA
+	DUP_LOW(alpha+16(FP), ALPHA)
+	DUP_LOW(beta+88(FP), BETA)
 
 	MOVQ x_base+56(FP), X_PTR
 	MOVQ y_base+96(FP), Y_PTR
@@ -373,8 +374,8 @@ r4c2:
 	ADDQ $2*SIZE, X_PTR
 
 r4c1:
-	HADDPD X1, X0
-	HADDPD X3, X2
+	HADD_PD(X1, X0, X4)
+	HADD_PD(X3, X2, X4)
 	TESTQ  $1, N_DIM
 	JZ     r4end
 
@@ -435,7 +436,7 @@ r2c2:
 	ADDQ $2*SIZE, X_PTR
 
 r2c1:
-	HADDPD X1, X0
+	HADD_PD(X1, X0, X4)
 	TESTQ  $1, N_DIM
 	JZ     r2end
 
@@ -554,8 +555,8 @@ inc_r4c2:
 	LEAQ (X_PTR)(INC_X*2), X_PTR
 
 inc_r4c1:
-	HADDPD X1, X0
-	HADDPD X3, X2
+	HADD_PD(X1, X0, X4)
+	HADD_PD(X3, X2, X4)
 	TESTQ  $1, N_DIM
 	JZ     inc_r4end
 
@@ -615,7 +616,7 @@ inc_r2c2:
 	LEAQ (X_PTR)(INC_X*2), X_PTR
 
 inc_r2c1:
-	HADDPD X1, X0
+	HADD_PD(X1, X0, X4)
 	TESTQ  $1, N_DIM
 	JZ     inc_r2end
 

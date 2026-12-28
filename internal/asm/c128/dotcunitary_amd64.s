@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define MOVDDUP_XPTR_IDX_8__X3    LONG $0x1C120FF2; BYTE $0xC6 // MOVDDUP (SI)(AX*8), X3
 #define MOVDDUP_16_XPTR_IDX_8__X5    LONG $0x6C120FF2; WORD $0x10C6 // MOVDDUP 16(SI)(AX*8), X5
@@ -34,6 +35,7 @@
 
 // func DotcUnitary(x, y []complex128) (sum complex128)
 TEXT ·DotcUnitary(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·dotcUnitaryGeneric)
 	MOVQ    x_base+0(FP), X_PTR  // X_PTR = &x
 	MOVQ    y_base+24(FP), Y_PTR // Y_PTR = &y
 	MOVQ    x_len+8(FP), LEN     // LEN = min( len(x), len(y) )
