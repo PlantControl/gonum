@@ -170,8 +170,10 @@ func Distance(s, t []complex128, L float64) float64 {
 	case math.IsInf(L, 1):
 		for i, v := range s {
 			absDiff := cmplx.Abs(t[i] - v)
-			if absDiff > norm {
-				norm = absDiff
+			// The negated comparison also holds for NaN, so math.Max, which is
+			// slower, only runs for a new maximum or a NaN.
+			if !(absDiff <= norm) {
+				norm = math.Max(norm, absDiff)
 			}
 		}
 		return norm
