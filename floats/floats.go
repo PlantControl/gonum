@@ -397,7 +397,21 @@ func LogSumExp(s []float64) float64 {
 
 // Max returns the maximum value in the input slice. If the slice is empty, Max will panic.
 func Max(s []float64) float64 {
-	return s[MaxIdx(s)]
+	if len(s) == 0 {
+		panic(zeroLength)
+	}
+	max := s[0]
+	if math.IsNaN(max) {
+		return s[MaxIdx(s)]
+	}
+	// max is not NaN, so the comparison skips later NaNs. It also keeps the
+	// first of equal values, as MaxIdx does.
+	for _, v := range s[1:] {
+		if v > max {
+			max = v
+		}
+	}
+	return max
 }
 
 // MaxIdx returns the index of the maximum value in the input slice. If several

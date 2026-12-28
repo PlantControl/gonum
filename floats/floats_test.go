@@ -763,6 +763,36 @@ func TestMaxAndIdx(t *testing.T) {
 	}
 }
 
+// TestMaxMatchesMaxIdx compares Max with the element at MaxIdx, bit for bit, for
+// every short slice of special and ordinary values.
+func TestMaxMatchesMaxIdx(t *testing.T) {
+	t.Parallel()
+	values := []float64{
+		math.Inf(-1), -1, math.Copysign(0, -1), 0, 1, math.Inf(1),
+		math.NaN(), math.Float64frombits(0xfff8000000000123),
+	}
+	var check func(s []float64, n int)
+	check = func(s []float64, n int) {
+		if len(s) > 0 {
+			got, want := Max(s), s[MaxIdx(s)]
+			if math.Float64bits(got) != math.Float64bits(want) {
+				t.Errorf("unexpected maximum of %v: got:%v want:%v", s, got, want)
+			}
+		}
+		if n == 0 {
+			return
+		}
+		for _, v := range values {
+			check(append(s, v), n-1)
+		}
+	}
+	check(nil, 4)
+
+	if !Panics(func() { Max(nil) }) {
+		t.Error("Max did not panic with an empty slice")
+	}
+}
+
 func TestMinAndIdx(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -1669,6 +1699,19 @@ func randomSlice(l int, src rand.Source) []float64 {
 	}
 	return s
 }
+
+func benchmarkMax(b *testing.B, size int) {
+	src := rand.NewPCG(1, 1)
+	s := randomSlice(size, src)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Max(s)
+	}
+}
+func BenchmarkMaxSmall(b *testing.B) { benchmarkMax(b, Small) }
+func BenchmarkMaxMed(b *testing.B)   { benchmarkMax(b, Medium) }
+func BenchmarkMaxLarge(b *testing.B) { benchmarkMax(b, Large) }
+func BenchmarkMaxHuge(b *testing.B)  { benchmarkMax(b, Huge) }
 
 func benchmarkMin(b *testing.B, size int) {
 	src := rand.NewPCG(1, 1)
