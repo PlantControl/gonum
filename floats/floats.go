@@ -195,8 +195,10 @@ func Distance(s, t []float64, L float64) float64 {
 	if math.IsInf(L, 1) {
 		for i, v := range s {
 			absDiff := math.Abs(t[i] - v)
-			if absDiff > norm {
-				norm = absDiff
+			// The negated comparison also holds for NaN, so math.Max, which is
+			// slower, only runs for a new maximum or a NaN.
+			if !(absDiff <= norm) {
+				norm = math.Max(norm, absDiff)
 			}
 		}
 		return norm

@@ -307,6 +307,40 @@ func TestDistance(t *testing.T) {
 	}
 }
 
+func TestDistanceInfNonFinite(t *testing.T) {
+	t.Parallel()
+	inf, nan := math.Inf(1), math.NaN()
+	for i, test := range []struct {
+		s, t []complex128
+		want float64
+	}{
+		{s: []complex128{complex(0, nan)}, t: []complex128{0}, want: nan},
+		{s: []complex128{complex(nan, 0), 3}, t: []complex128{0, 0}, want: nan},
+		{s: []complex128{3, complex(0, nan)}, t: []complex128{0, 0}, want: nan},
+		{s: []complex128{1, complex(0, nan), 3}, t: []complex128{0, 0, 0}, want: nan},
+		{s: []complex128{complex(inf, 0), 3}, t: []complex128{complex(inf, 0), 0}, want: nan},
+		{s: []complex128{complex(0, inf), 3}, t: []complex128{0, 0}, want: inf},
+		// As in Norm, an infinite magnitude takes precedence over NaN.
+		{s: []complex128{complex(nan, 0), complex(inf, 0)}, t: []complex128{0, 0}, want: inf},
+		{s: []complex128{complex(inf, 0), complex(nan, 0)}, t: []complex128{0, 0}, want: inf},
+	} {
+		diff := make([]complex128, len(test.s))
+		SubTo(diff, test.s, test.t)
+		for _, got := range []struct {
+			name string
+			val  float64
+		}{
+			{"Norm(s-t, +Inf)", Norm(diff, inf)},
+			{"Distance(s, t, +Inf)", Distance(test.s, test.t, inf)},
+			{"Distance(t, s, +Inf)", Distance(test.t, test.s, inf)},
+		} {
+			if got.val != test.want && !(math.IsNaN(got.val) && math.IsNaN(test.want)) {
+				t.Errorf("case %d: unexpected %s: got %v, want %v", i, got.name, got.val, test.want)
+			}
+		}
+	}
+}
+
 func TestDiv(t *testing.T) {
 	s1 := []complex128{5 - 5i, 12 + 2i, 27 - 3i}
 	s2 := []complex128{1 - 1i, 2 + 2i, 3 - 1i}
