@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SRC SI
 #define DST SI
@@ -28,6 +29,7 @@
 
 // func ScalUnitary(alpha complex128, x []complex128)
 TEXT ·ScalUnitary(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·scalUnitaryGeneric)
 	MOVQ x_base+16(FP), SRC // SRC = &x
 	MOVQ x_len+24(FP), LEN  // LEN = len(x)
 	CMPQ LEN, $0            // if LEN == 0 { return }

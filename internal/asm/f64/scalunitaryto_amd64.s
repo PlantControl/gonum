@@ -37,8 +37,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
-
-#define MOVDDUP_ALPHA    LONG $0x44120FF2; WORD $0x2024 // @ MOVDDUP 32(SP), X0  /*XMM0, 32[RSP]*/
+#include "sse3_amd64.h"
 
 #define X_PTR SI
 #define DST_PTR DI
@@ -53,7 +52,7 @@
 TEXT ·ScalUnitaryTo(SB), NOSPLIT, $0
 	MOVQ x_base+32(FP), X_PTR    // X_PTR = &x
 	MOVQ dst_base+0(FP), DST_PTR // DST_PTR = &dst
-	MOVDDUP_ALPHA                // ALPHA = { alpha, alpha }
+	DUP_LOW(alpha+24(FP), ALPHA) // ALPHA = { alpha, alpha }
 	MOVQ x_len+40(FP), LEN       // LEN = len(x)
 	CMPQ LEN, $0
 	JE   end                     // if LEN == 0 { return }

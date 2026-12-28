@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SIZE 4
 #define BITSIZE 2
@@ -42,21 +43,21 @@
 
 #define LOAD_SCALED4 \
 	PREFETCHNTA 16*SIZE(X_PTR)    \
-	MOVDDUP     (X_PTR), X1       \
-	MOVDDUP     2*SIZE(X_PTR), X3 \
-	MOVSHDUP    X1, X2            \
-	MOVSHDUP    X3, X4            \
-	MOVSLDUP    X1, X1            \
-	MOVSLDUP    X3, X3            \
+	DUP_LOW((X_PTR), X1)          \
+	DUP_LOW(2*SIZE(X_PTR), X3)    \
+	DUP_ODD(X1, X2)               \
+	DUP_ODD(X3, X4)               \
+	DUP_EVEN(X1, X1)              \
+	DUP_EVEN(X3, X3)              \
 	MULPS       ALPHA, X1         \
 	MULPS       ALPHA, X2         \
 	MULPS       ALPHA, X3         \
 	MULPS       ALPHA, X4
 
 #define LOAD_SCALED2 \
-	MOVDDUP  (X_PTR), X1 \
-	MOVSHDUP X1, X2      \
-	MOVSLDUP X1, X1      \
+	DUP_LOW((X_PTR), X1) \
+	DUP_ODD(X1, X2)      \
+	DUP_EVEN(X1, X1)     \
 	MULPS    ALPHA, X1   \
 	MULPS    ALPHA, X2
 

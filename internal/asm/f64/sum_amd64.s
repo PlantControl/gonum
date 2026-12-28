@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define X_PTR SI
 #define IDX AX
@@ -87,7 +88,7 @@ sum_tail2:
 	ADDQ  $2, IDX
 
 sum_tail1:
-	HADDPD SUM, SUM // sum_i[0] += sum_i[1]
+	HADD_PD(SUM, SUM, SUM_1) // sum_i[0] += sum_i[1]
 
 	TESTQ $1, TAIL
 	JZ    sum_end

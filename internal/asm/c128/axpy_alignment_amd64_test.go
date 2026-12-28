@@ -80,6 +80,9 @@ func axpyAlignmentOracle(alpha complex128, x, y, dst []complex128, n int, steps,
 }
 
 func TestAxpyOrdinaryGoAlignment(t *testing.T) {
+	if !hasSSE3 {
+		t.Skip("the expected overlap results are those of the assembly, which needs SSE3")
+	}
 	type layout struct {
 		mods  [3]uintptr
 		alias string

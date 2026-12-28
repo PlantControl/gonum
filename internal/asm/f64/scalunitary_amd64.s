@@ -37,8 +37,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
-
-#define MOVDDUP_ALPHA    LONG $0x44120FF2; WORD $0x0824 // @ MOVDDUP XMM0, 8[RSP]
+#include "sse3_amd64.h"
 
 #define X_PTR SI
 #define DST_PTR DI
@@ -50,7 +49,7 @@
 
 // func ScalUnitary(alpha float64, x []float64)
 TEXT ·ScalUnitary(SB), NOSPLIT, $0
-	MOVDDUP_ALPHA            // ALPHA = { alpha, alpha }
+	DUP_LOW(alpha+0(FP), ALPHA) // ALPHA = { alpha, alpha }
 	MOVQ x_base+8(FP), X_PTR // X_PTR = &x
 	MOVQ x_len+16(FP), LEN   // LEN = len(x)
 	CMPQ LEN, $0

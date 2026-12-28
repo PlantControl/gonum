@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 // MOVSHDUP X3, X2
 #define MOVSHDUP_X3_X2 BYTE $0xF3; BYTE $0x0F; BYTE $0x16; BYTE $0xD3
@@ -36,6 +37,7 @@
 
 // func AxpyUnitaryTo(dst []complex64, alpha complex64, x, y []complex64)
 TEXT ·AxpyUnitaryTo(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·axpyUnitaryToGeneric)
 	MOVQ    dst_base+0(FP), DI // DI = &dst
 	MOVQ    x_base+32(FP), SI  // SI = &x
 	MOVQ    y_base+56(FP), DX  // DX = &y

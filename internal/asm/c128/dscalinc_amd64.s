@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SRC SI
 #define DST SI
@@ -15,8 +16,6 @@
 #define ALPHA X0
 #define ALPHA_2 X1
 
-#define MOVDDUP_ALPHA    LONG $0x44120FF2; WORD $0x0824 // MOVDDUP 8(SP), X0
-
 // func DscalInc(alpha float64, x []complex128, n, inc uintptr)
 TEXT ·DscalInc(SB), NOSPLIT, $0
 	MOVQ x_base+8(FP), SRC // SRC = &x
@@ -24,7 +23,7 @@ TEXT ·DscalInc(SB), NOSPLIT, $0
 	CMPQ LEN, $0           // if LEN == 0 { return }
 	JE   dscal_end
 
-	MOVDDUP_ALPHA             // ALPHA = alpha
+	DUP_LOW(alpha+0(FP), ALPHA) // ALPHA = alpha
 	MOVQ   inc+40(FP), INC    // INC = inc
 	SHLQ   $4, INC            // INC = INC * sizeof(complex128)
 	LEAQ   (INC)(INC*2), INC3 // INC3 = 3 * INC
