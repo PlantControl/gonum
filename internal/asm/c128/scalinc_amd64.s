@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define SRC SI
 #define DST SI
@@ -29,6 +30,7 @@
 
 // func ScalInc(alpha complex128, x []complex128, n, inc uintptr)
 TEXT ·ScalInc(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·scalIncGeneric)
 	MOVQ x_base+16(FP), SRC // SRC = &x
 	MOVQ n+40(FP), LEN      // LEN = len(x)
 	CMPQ LEN, $0

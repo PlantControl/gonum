@@ -5,8 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
-
-#define HADDPD_SUM_SUM    LONG $0xC07C0F66 // @ HADDPD X0, X0
+#include "sse3_amd64.h"
 
 #define X_PTR SI
 #define Y_PTR DI
@@ -105,6 +104,6 @@ dot_tail_one:
 	ADDSD    X2, SUM            // SUM += X2
 
 dot_end:
-	HADDPD_SUM_SUM        // SUM = \sum{ SUM[i] }
+	HADD_PD(SUM, SUM, X2) // SUM = \sum{ SUM[i] }
 	MOVSD SUM, sum+48(FP) // return SUM
 	RET

@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 #define MOVDDUP_XPTR__X3    LONG $0x1E120FF2 // MOVDDUP (SI), X3
 #define MOVDDUP_XPTR_INCX__X5    LONG $0x120F42F2; WORD $0x062C // MOVDDUP (SI)(R8*1), X5
@@ -36,6 +37,7 @@
 
 // func DotcInc(x, y []complex128, n, incX, incY, ix, iy uintptr) (sum complex128)
 TEXT ·DotcInc(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·dotcIncGeneric)
 	MOVQ   x_base+0(FP), X_PTR       // X_PTR = &x
 	MOVQ   y_base+24(FP), Y_PTR      // Y_PTR = &y
 	MOVQ   n+48(FP), LEN             // LEN = n

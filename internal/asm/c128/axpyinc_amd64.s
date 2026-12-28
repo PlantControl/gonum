@@ -5,6 +5,7 @@
 // +build !noasm,!gccgo,!safe
 
 #include "textflag.h"
+#include "sse3_amd64.h"
 
 // MOVDDUP X2, X3
 #define MOVDDUP_X2_X3 BYTE $0xF2; BYTE $0x0F; BYTE $0x12; BYTE $0xDA
@@ -26,6 +27,7 @@
 
 // func AxpyInc(alpha complex128, x, y []complex128, n, incX, incY, ix, iy uintptr)
 TEXT ·AxpyInc(SB), NOSPLIT, $0
+	REQUIRE_SSE3(·axpyIncGeneric)
 	MOVQ   x_base+16(FP), SI // SI = &x
 	MOVQ   y_base+40(FP), DI // DI = &y
 	MOVQ   n+64(FP), CX      // CX = n
