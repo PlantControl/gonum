@@ -160,11 +160,14 @@ func sgemmParallel(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []f
 	// cache misses.
 
 	workers := sgemmParallelWorkerCount(m, n, k)
+	if sgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers) {
+		return
+	}
 	if workers == 0 {
 		// The matrix multiplication is small in the dimensions where it can be
 		// computed concurrently, or too small overall to benefit from parallelism.
 		// Just do it in serial.
-		sgemmSerial(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha)
+		sgemmSerialUnpacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha)
 		return
 	}
 	sgemmParallelBlockedWorkers(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers)
@@ -294,12 +297,20 @@ func (job *sgemmBlockJob) block(i, j int) {
 		} else {
 			bSub = sliceView32(job.b, job.ldb, k, j, lenk, lenj)
 		}
-		sgemmSerial(job.aTrans, job.bTrans, leni, lenj, lenk, aSub, job.lda, bSub, job.ldb, cSub, job.ldc, job.alpha)
+		sgemmSerialUnpacked(job.aTrans, job.bTrans, leni, lenj, lenk, aSub, job.lda, bSub, job.ldb, cSub, job.ldc, job.alpha)
 	}
 }
 
 // sgemmSerial is serial matrix multiply
 func sgemmSerial(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32) {
+	if sgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, 1) {
+		return
+	}
+	sgemmSerialUnpacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha)
+}
+
+// sgemmSerialUnpacked is serial matrix multiply without packing.
+func sgemmSerialUnpacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32) {
 	if useGEMMSIMD && sgemmSerialSIMD(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha) {
 		return
 	}

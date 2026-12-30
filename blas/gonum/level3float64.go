@@ -88,6 +88,9 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		}
 		return
 	}
+	if dtrsmPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb) {
+		return
+	}
 	if useGEMMSIMD && s == blas.Left && n == 1 {
 		dtrsmLeftVector(ul, tA, d, m, alpha, a, lda, b, ldb)
 		return
@@ -573,6 +576,9 @@ func (Implementation) Dsyrk(ul blas.Uplo, tA blas.Transpose, n, k int, alpha flo
 		}
 		return
 	}
+	if dsyrkPacked(ul, tA, n, k, alpha, a, lda, beta, c, ldc) {
+		return
+	}
 	if useGEMMSIMD && tA != blas.NoTrans && n >= 16 && k >= 16 && dsyrkBlocked(ul, n, k, alpha, a, lda, beta, c, ldc) {
 		return
 	}
@@ -736,6 +742,9 @@ func (Implementation) Dsyr2k(ul blas.Uplo, tA blas.Transpose, n, k int, alpha fl
 				ctmp[j] *= beta
 			}
 		}
+		return
+	}
+	if dsyr2kPacked(ul, tA, n, k, alpha, a, lda, b, ldb, beta, c, ldc) {
 		return
 	}
 	if tA == blas.NoTrans {
@@ -914,6 +923,9 @@ func (Implementation) Dtrmm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		return
 	}
 
+	if dtrmmPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb) {
+		return
+	}
 	nonUnit := d == blas.NonUnit
 	if s == blas.Left {
 		if tA == blas.NoTrans {
