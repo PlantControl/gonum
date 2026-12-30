@@ -4,6 +4,8 @@
 
 package gonum
 
+import "plantcontrol.org/v1/gonum/internal/asm/gemm"
+
 // Ilaenv returns algorithm tuning parameters for the algorithm given by the
 // input string. ispec specifies the parameter to return:
 //
@@ -46,8 +48,8 @@ func (impl Implementation) Ilaenv(ispec int, name string, opts string, n1, n2, n
 			default:
 				panic(badName)
 			case "TRF":
-				if sname {
-					return 64
+				if gemm.Float64.MR != 0 && 64 < min(n1, n2) && min(n1, n2) <= 512 {
+					return 16
 				}
 				return 64
 			case "QRF", "RQF", "LQF", "QLF":
@@ -76,8 +78,8 @@ func (impl Implementation) Ilaenv(ispec int, name string, opts string, n1, n2, n
 			default:
 				panic(badName)
 			case "TRF":
-				if sname {
-					return 64
+				if gemm.Float64.MR != 0 && n1 <= 128 {
+					return 128
 				}
 				return 64
 			}
