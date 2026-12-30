@@ -1,0 +1,256 @@
+// Copyright ©2026 The Gonum Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gonum
+
+import (
+	"sync"
+	"sync/atomic"
+
+	"plantcontrol.org/v1/gonum/internal/asm/gemm"
+)
+
+// dgemmPackPool holds packing buffers between calls.
+var dgemmPackPool = sync.Pool{New: func() any { return new(dgemmPackBuffer) }}
+
+type dgemmPackBuffer struct {
+	a, b []float64
+	tile []float64
+
+	triangle []float64 // used by dtrianglePacked
+}
+
+// dgemmPacked computes C += alpha * op(A) * op(B) with the kernels of package
+// gemm, and reports whether it did. It copies A and B in blocks that fit in the
+// cache, so that the kernels read contiguous memory.
+//
+// Like the reference loops, dgemmPacked ignores the elements of B that are
+// multiplied by a zero alpha*A[i,l], even when they are infinite or NaN.
+func dgemmPacked(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []float64, ldb int, c []float64, ldc int, alpha float64, workers int) bool {
+	shape := gemm.Float64
+	if shape.MR == 0 || m < gemmPackedMinRows || n < shape.Lanes || k < gemmPackedMinDepth || m*n*k < gemmPackedMinWork {
+		return false
+	}
+	workers = min(workers, m*n*k/gemmPackedWorkerWork)
+	buf := dgemmPackPool.Get().(*dgemmPackBuffer)
+	nr := shape.NR()
+	nc := gemmPackedCols / nr * nr
+	for jc := 0; jc < n; jc += nc {
+		cols := min(nc, n-jc)
+		for pc := 0; pc < k; pc += gemmPackedDepth {
+			depth := min(gemmPackedDepth, k-pc)
+			var bSub []float64
+			if bTrans {
+				bSub = b[jc*ldb+pc:]
+			} else {
+				bSub = b[pc*ldb+jc:]
+			}
+			buf.b = growFloat64(buf.b, depth*roundUp(cols, shape.Lanes))
+			dgemmPackB(buf.b, bTrans, cols, depth, bSub, ldb, shape)
+			slab := dgemmSlab{
+				aTrans: aTrans, bTrans: bTrans,
+				m: m, n: cols, k: depth,
+				a: a, lda: lda,
+				b: bSub, ldb: ldb,
+				c: c[jc:], ldc: ldc,
+				alpha:  alpha,
+				packed: buf.b,
+				shape:  shape,
+			}
+			if aTrans {
+				slab.a = a[pc*lda:]
+			} else {
+				slab.a = a[pc:]
+			}
+			if workers < 2 || m <= gemmPackedRows {
+				for i := 0; i < m; i += gemmPackedRows {
+					slab.rows(i, min(gemmPackedRows, m-i), buf)
+				}
+				continue
+			}
+			dgemmSlabParallel(slab, workers)
+		}
+	}
+	dgemmPackPool.Put(buf)
+	return true
+}
+
+// dgemmSlab is the product of one packed block of B with the matching columns
+// of A.
+type dgemmSlab struct {
+	aTrans, bTrans bool
+	m, n, k        int
+	a              []float64
+	lda            int
+	b              []float64
+	ldb            int
+	c              []float64
+	ldc            int
+	alpha          float64
+	packed         []float64
+	shape          gemm.Shape
+
+	// bFinite caches whether b has only finite elements: 0 if unknown, 1 if
+	// so and 2 if not. Workers access it atomically.
+	bFinite int32
+}
+
+// dgemmSlabParallel divides the rows of C between workers.
+func dgemmSlabParallel(s dgemmSlab, workers int) {
+	slab := &s
+	step := min(gemmPackedRows, roundUp((s.m+2*workers-1)/(2*workers), s.shape.MR))
+	total := (s.m + step - 1) / step
+	workers = min(workers, total)
+	var next atomic.Int64
+	run := func(buf *dgemmPackBuffer) {
+		for {
+			i := (int(next.Add(1)) - 1) * step
+			if i >= slab.m {
+				return
+			}
+			slab.rows(i, min(step, slab.m-i), buf)
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Add(workers - 1)
+	for range workers - 1 {
+		go func() {
+			defer wg.Done()
+			buf := dgemmPackPool.Get().(*dgemmPackBuffer)
+			run(buf)
+			dgemmPackPool.Put(buf)
+		}()
+	}
+	buf := dgemmPackPool.Get().(*dgemmPackBuffer)
+	run(buf)
+	dgemmPackPool.Put(buf)
+	wg.Wait()
+}
+
+// rows updates rows i to i+m of C.
+func (s *dgemmSlab) rows(i, m int, buf *dgemmPackBuffer) {
+	mr, nr := s.shape.MR, s.shape.NR()
+	aSub := s.a
+	if s.aTrans {
+		aSub = aSub[i:]
+	} else {
+		aSub = aSub[i*s.lda:]
+	}
+	c := s.c[i*s.ldc:]
+	buf.a = growFloat64(buf.a, s.k*roundUp(m, mr))
+	if dgemmPackA(buf.a, s.aTrans, m, s.k, aSub, s.lda, s.alpha, mr) && !s.finite() {
+		dgemmSerialUnpacked(s.aTrans, s.bTrans, m, s.n, s.k, aSub, s.lda, s.b, s.ldb, c, s.ldc, s.alpha)
+		return
+	}
+	buf.tile = growFloat64(buf.tile, mr*nr)
+	for j := 0; j < s.n; j += nr {
+		cols := min(nr, s.n-j)
+		width := roundUp(cols, s.shape.Lanes)
+		bp := s.packed[j*s.k : (j+width)*s.k]
+		for ir := 0; ir < m; ir += mr {
+			ap := buf.a[ir*s.k : (ir+mr)*s.k]
+			rows := min(mr, m-ir)
+			if rows == mr && cols == width {
+				ct := c[ir*s.ldc+j : (ir+mr-1)*s.ldc+j+width]
+				gemm.Dkernel(width, s.k, &ap[0], &bp[0], &ct[0], s.ldc)
+				continue
+			}
+			for r := range rows {
+				copy(buf.tile[r*width:r*width+cols], c[(ir+r)*s.ldc+j:])
+			}
+			gemm.Dkernel(width, s.k, &ap[0], &bp[0], &buf.tile[:mr*width][0], width)
+			for r := range rows {
+				copy(c[(ir+r)*s.ldc+j:(ir+r)*s.ldc+j+cols], buf.tile[r*width:])
+			}
+		}
+	}
+}
+
+// finite reports whether the packed block of B has only finite elements.
+func (s *dgemmSlab) finite() bool {
+	state := atomic.LoadInt32(&s.bFinite)
+	if state == 0 {
+		var sum float64
+		for _, v := range s.packed {
+			sum += v * 0
+		}
+		state = 1
+		if sum != 0 {
+			state = 2
+		}
+		atomic.StoreInt32(&s.bFinite, state)
+	}
+	return state == 1
+}
+
+// dgemmPackA copies the m×k matrix alpha*op(A) into panels of mr rows, each
+// stored by columns, and reports whether any element is zero. The last panel is
+// padded with zeros, which are not reported.
+func dgemmPackA(dst []float64, trans bool, m, k int, a []float64, lda int, alpha float64, mr int) (zero bool) {
+	for i := 0; i < m; i += mr {
+		p := dst[i*k : (i+mr)*k]
+		rows := min(mr, m-i)
+		if rows < mr {
+			clear(p)
+		}
+		if trans {
+			for l := range k {
+				d := p[l*mr : l*mr+rows]
+				for r, v := range a[l*lda+i : l*lda+i+rows] {
+					v *= alpha
+					if v == 0 {
+						zero = true
+					}
+					d[r] = v
+				}
+			}
+			continue
+		}
+		for r := range rows {
+			d := p[r:]
+			for l, v := range a[(i+r)*lda : (i+r)*lda+k] {
+				v *= alpha
+				if v == 0 {
+					zero = true
+				}
+				d[l*mr] = v
+			}
+		}
+	}
+	return zero
+}
+
+// dgemmPackB copies the k×n matrix op(B) into panels of up to NR columns, each
+// stored by rows. The width of the last panel is a multiple of Lanes, padded
+// with zeros.
+func dgemmPackB(dst []float64, trans bool, n, k int, b []float64, ldb int, shape gemm.Shape) {
+	nr := shape.NR()
+	for j := 0; j < n; j += nr {
+		cols := min(nr, n-j)
+		width := roundUp(cols, shape.Lanes)
+		p := dst[j*k : (j+width)*k]
+		if cols < width {
+			clear(p)
+		}
+		if trans {
+			for r := range cols {
+				d := p[r:]
+				for l, v := range b[(j+r)*ldb : (j+r)*ldb+k] {
+					d[l*width] = v
+				}
+			}
+			continue
+		}
+		for l := range k {
+			copy(p[l*width:l*width+cols], b[l*ldb+j:])
+		}
+	}
+}
+
+func growFloat64(s []float64, n int) []float64 {
+	if cap(s) < n {
+		return make([]float64, n)
+	}
+	return s[:n]
+}
