@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -31,7 +31,7 @@ func TestSIMDShortReductionGroupingRecovery(t *testing.T) {
 		{"Sum", SumSIMD(x), sumOriginalSIMD(x)},
 		{"DotUnitary", DotUnitarySIMD(x, ones), dotUnitaryOriginalSIMD(x, ones)},
 	} {
-		if width := simd.VectorBitSize(); (width == 256 || width == 512) && test.want != m {
+		if width := simd.VectorBits(); (width == 256 || width == 512) && test.want != m {
 			t.Fatalf("%s: original %d-bit grouping got %g want %g", test.name, width, test.want, m)
 		}
 		if test.got != test.want && !(math.IsNaN(test.got) && math.IsNaN(test.want)) {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package c64
 
@@ -24,7 +24,7 @@ func AxpyUnitaryToSIMD(dst []complex64, alpha complex64, x, y []complex64) {
 		}
 		return
 	}
-	if (n < 64 || simd.VectorBitSize() == 256) && complexNativeSIMD() && simd.VectorBitSize() >= 256 {
+	if (n < 64 || simd.VectorBits() == 256) && complexNativeSIMD() && simd.VectorBits() >= 256 {
 		complexAxpyShortSIMD(dst, x, y, alpha)
 		return
 	}
@@ -121,11 +121,11 @@ func portableDotUnitarySIMD(x, y []complex64, conjugate bool) complex64 {
 	// At 256 bits, use the wide loop from 32 elements to avoid short-kernel
 	// setup overhead. Preserve the wider cutoff at the other native widths.
 	shortLimit := 64
-	if simd.VectorBitSize() == 256 {
+	if simd.VectorBits() == 256 {
 		shortLimit = 32
 	}
 	if len(x) >= 4 && len(x) < shortLimit && complexNativeSIMD() {
-		if simd.VectorBitSize() >= 256 {
+		if simd.VectorBits() >= 256 {
 			sum := complexDotShortWideSIMD(x, y, conjugate)
 			if math.Float32bits(real(sum))&0x7f800000 != 0x7f800000 && math.Float32bits(imag(sum))&0x7f800000 != 0x7f800000 {
 				return sum
@@ -147,7 +147,7 @@ func portableDotUnitarySIMD(x, y []complex64, conjugate bool) complex64 {
 
 	// At256 bits a native lane shuffle avoids the portable rotate's two
 	// shifts and OR. Preserve the established complete kernel on overflow.
-	if len(x) >= 64 && simd.VectorBitSize() == 256 && complexNativeSIMD() {
+	if len(x) >= 64 && simd.VectorBits() == 256 && complexNativeSIMD() {
 		sum := complexDotShortWideSIMD(x, y, conjugate)
 		if math.Float32bits(real(sum))&0x7f800000 != 0x7f800000 && math.Float32bits(imag(sum))&0x7f800000 != 0x7f800000 {
 			return sum

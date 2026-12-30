@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -17,7 +17,7 @@ func DivSIMD(dst, src []float64) {
 		return
 	}
 	d := dst[:len(src)]
-	if !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() && simdSlicesCompatible(d, src) {
+	if !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() && simdSlicesCompatible(d, src) {
 		divShortNativeSIMD(d, d, src)
 		return
 	}
@@ -29,7 +29,7 @@ func DivToSIMD(dst, x, y []float64) []float64 {
 	}
 	d := dst[:len(x)]
 	y = y[:len(x)]
-	if !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() && simdSlicesCompatible(d, x) && simdSlicesCompatible(d, y) {
+	if !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() && simdSlicesCompatible(d, x) && simdSlicesCompatible(d, y) {
 		divShortNativeSIMD(d, x, y)
 		return dst
 	}
@@ -73,7 +73,7 @@ func divShortNativeSIMD(dst, x, y []float64) {
 		var a, b archsimd.Uint64x2
 		a = a.SetElem(0, *(*uint64)(xp))
 		b = b.SetElem(0, *(*uint64)(yp)).SetElem(1, 0x3ff0000000000000)
-		bits := a.AsFloat64x2().Div(b.AsFloat64x2()).ToBits().GetElem(0)
+		bits := a.AsFloat64x2().Div(b.AsFloat64x2()).ToBits().Elem(0)
 		*(*uint64)(dp) = bits
 	}
 	archsimd.ClearAVXUpperBits()

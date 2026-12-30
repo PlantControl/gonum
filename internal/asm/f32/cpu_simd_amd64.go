@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -22,14 +22,14 @@ var nativeReductionLimitSIMD = func() int {
 	if simd.Emulated() || !archsimd.X86.AVX() {
 		return 0
 	}
-	if simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() {
+	if simd.VectorBits() >= 256 && archsimd.X86.AVX2() {
 		return 256
 	}
 	return 32
 }()
 
 var nativeDdotShortLimitSIMD = func() int {
-	if !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() {
+	if !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() {
 		return 32
 	}
 	return 0

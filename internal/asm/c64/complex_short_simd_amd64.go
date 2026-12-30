@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -38,14 +38,14 @@ func complexAxpyShortSIMD(dst, x, y []complex64, alpha complex64) {
 		xv := archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, offset)))
 		yv := archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(yp, offset)))
 		var result archsimd.Float32x4
-		if simd.VectorBitSize() == 256 || len(x)&7 < 4 {
+		if simd.VectorBits() == 256 || len(x)&7 < 4 {
 			// The established kernel handles this pair with Go scalar
 			// complex64 products, which compute in float64 and round the
 			// product to float32 before adding y.
-			xw := xv.ConvertToFloat64()
-			result = xw.Mul(ar.GetLo().ConvertToFloat64()).AddOddSubEven(xw.ConcatPermuteScalarsGrouped(1, 2, xw).Mul(ai.GetLo().ConvertToFloat64())).ConvertToFloat32().Add(yv)
+			xw := xv.Enlarge().ConvertToFloat64()
+			result = xw.Mul(ar.Lo().Enlarge().ConvertToFloat64()).AddOddSubEven(xw.ConcatPermuteScalarsGrouped(1, 2, xw).Mul(ai.Lo().Enlarge().ConvertToFloat64())).ConvertToFloat32().Lo().Add(yv)
 		} else {
-			result = xv.Mul(ar.GetLo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 0, 7, 6, xv).Mul(ai.GetLo())).Add(yv)
+			result = xv.Mul(ar.Lo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 0, 7, 6, xv).Mul(ai.Lo())).Add(yv)
 		}
 		result.StoreArray((*[4]float32)(unsafe.Add(dp, offset)))
 		offset += 16
@@ -56,8 +56,8 @@ func complexAxpyShortSIMD(dst, x, y []complex64, alpha complex64) {
 		x0 := xv.SetElem(0, *(*uint64)(unsafe.Add(xp, offset))).AsFloat32x4()
 		y0 := yv.SetElem(0, *(*uint64)(unsafe.Add(yp, offset))).AsFloat32x4()
 		// Every established odd tail uses widened scalar multiplication.
-		xw := x0.ConvertToFloat64()
-		r := xw.Mul(ar.GetLo().ConvertToFloat64()).AddOddSubEven(xw.ConcatPermuteScalarsGrouped(1, 2, xw).Mul(ai.GetLo().ConvertToFloat64())).ConvertToFloat32().Add(y0).AsUint64x2()
-		*(*uint64)(unsafe.Add(dp, offset)) = r.GetElem(0)
+		xw := x0.Enlarge().ConvertToFloat64()
+		r := xw.Mul(ar.Lo().Enlarge().ConvertToFloat64()).AddOddSubEven(xw.ConcatPermuteScalarsGrouped(1, 2, xw).Mul(ai.Lo().Enlarge().ConvertToFloat64())).ConvertToFloat32().Lo().Add(y0).AsUint64x2()
+		*(*uint64)(unsafe.Add(dp, offset)) = r.Elem(0)
 	}
 }

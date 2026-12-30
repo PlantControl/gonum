@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -116,7 +116,7 @@ func TestSIMDComplexStridedComponentRecovery(t *testing.T) {
 // The eight-complex short loop sums equal-sign terms before cancellation. The
 // previous four-complex grouping cancels them first, so retain that cold retry.
 func TestSIMDComplexShortWideGroupingRecovery(t *testing.T) {
-	if !complexNativeSIMD() || simd.VectorBitSize() < 256 {
+	if !complexNativeSIMD() || simd.VectorBits() < 256 {
 		t.Skip("wide short kernel unavailable")
 	}
 	m := float32(0.75 * math.MaxFloat32)

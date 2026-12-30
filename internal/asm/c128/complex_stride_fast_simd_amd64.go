@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -115,7 +115,7 @@ func complexDotIncUncheckedSIMD(x, y unsafe.Pointer, n, incX, incY uintptr, conj
 		r0 = r0.ToBits().Xor(sign).BitsToFloat64()
 	}
 	result := r0.ConcatAddPairs(i0)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }
 
 func complexScalIncUncheckedSIMD(alpha complex128, x unsafe.Pointer, n, inc uintptr) {
@@ -223,7 +223,7 @@ func complexDotIncPairSIMD(x, y unsafe.Pointer, n, sx, sy uintptr, conjugate boo
 			x, y = unsafe.Add(x, 2*sx), unsafe.Add(y, 2*sy)
 		}
 	}
-	r, im := r0.GetLo().Add(r0.GetHi()), i0.GetLo().Add(i0.GetHi())
+	r, im := r0.Lo().Add(r0.Hi()), i0.Lo().Add(i0.Hi())
 	if n != 0 {
 		xv := archsimd.LoadFloat64x2Array((*[2]float64)(x))
 		yv := archsimd.LoadFloat64x2Array((*[2]float64)(y))
@@ -237,5 +237,5 @@ func complexDotIncPairSIMD(x, y unsafe.Pointer, n, sx, sy uintptr, conjugate boo
 		r = r.ToBits().Xor(sign).BitsToFloat64()
 	}
 	result := r.ConcatAddPairs(im)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }

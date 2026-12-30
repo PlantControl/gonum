@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -22,9 +22,9 @@ func TestSIMDShortElementwiseFeatureGate(t *testing.T) {
 
 func TestSIMDShortScalWidthGate(t *testing.T) {
 	for _, n := range []int{0, 1, 31, 63, 64} {
-		want := n < 64 && !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2()
+		want := n < 64 && !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2()
 		if got := shortScalHardwareSIMD(n); got != want {
-			t.Fatalf("n=%d width=%d emulated=%t AVX2=%t: native scaling enabled=%t want=%t", n, simd.VectorBitSize(), simd.Emulated(), archsimd.X86.AVX2(), got, want)
+			t.Fatalf("n=%d width=%d emulated=%t AVX2=%t: native scaling enabled=%t want=%t", n, simd.VectorBits(), simd.Emulated(), archsimd.X86.AVX2(), got, want)
 		}
 	}
 }

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -15,7 +15,7 @@ import (
 // Validate every addressed element once before entering the matrix kernel.
 // Overlapping rows and inputs retain the sequential checked implementation.
 func gerPositiveHardwareSIMD(m, n uintptr, alpha float32, x []float32, incX uintptr, y []float32, incY uintptr, a []float32, lda uintptr) bool {
-	if !archsimd.X86.AVX2() || simd.VectorBitSize() < 256 || n > uintptr(len(a)) || lda < n || !positiveStrideSIMD(len(x), 0, m, incX) || !positiveStrideSIMD(len(y), 0, n, incY) || !positiveStrideSIMD(len(a)-int(n)+1, 0, m, lda) || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
+	if !archsimd.X86.AVX2() || simd.VectorBits() < 256 || n > uintptr(len(a)) || lda < n || !positiveStrideSIMD(len(x), 0, m, incX) || !positiveStrideSIMD(len(y), 0, n, incY) || !positiveStrideSIMD(len(a)-int(n)+1, 0, m, lda) || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
 		return false
 	}
 	if m >= 8 && n >= 16 {
@@ -62,22 +62,22 @@ func gerStridedPositiveSIMD(m, n uintptr, alpha float32, x []float32, incX uintp
 			v := gatherStridedPointer4(unsafe.Add(yp, j*incY), incY)
 			r0, r1 := (*[4]float32)(unsafe.Add(a0, j*4)), (*[4]float32)(unsafe.Add(a1, j*4))
 			r2, r3 := (*[4]float32)(unsafe.Add(a2, j*4)), (*[4]float32)(unsafe.Add(a3, j*4))
-			v.Mul(s0.GetLo()).Add(archsimd.LoadFloat32x4Array(r0)).StoreArray(r0)
-			v.Mul(s1.GetLo()).Add(archsimd.LoadFloat32x4Array(r1)).StoreArray(r1)
-			v.Mul(s2.GetLo()).Add(archsimd.LoadFloat32x4Array(r2)).StoreArray(r2)
-			v.Mul(s3.GetLo()).Add(archsimd.LoadFloat32x4Array(r3)).StoreArray(r3)
+			v.Mul(s0.Lo()).Add(archsimd.LoadFloat32x4Array(r0)).StoreArray(r0)
+			v.Mul(s1.Lo()).Add(archsimd.LoadFloat32x4Array(r1)).StoreArray(r1)
+			v.Mul(s2.Lo()).Add(archsimd.LoadFloat32x4Array(r2)).StoreArray(r2)
+			v.Mul(s3.Lo()).Add(archsimd.LoadFloat32x4Array(r3)).StoreArray(r3)
 			j += 4
 		}
 		if j < n {
-			scales := gatherStridedPointer4(xb, incX).Mul(alphaV.GetLo())
+			scales := gatherStridedPointer4(xb, incX).Mul(alphaV.Lo())
 			for ; j < n; j++ {
 				v := archsimd.BroadcastUint32x4(*(*uint32)(unsafe.Add(yp, j*incY))).AsFloat32x4()
 				column := unsafe.Add(a0, j*4)
 				result := v.Mul(scales).Add(gatherStridedPointer4(column, lda)).AsUint32x4()
-				*(*uint32)(column) = result.GetElem(0)
-				*(*uint32)(unsafe.Add(column, lda)) = result.GetElem(1)
-				*(*uint32)(unsafe.Add(column, 2*lda)) = result.GetElem(2)
-				*(*uint32)(unsafe.Add(column, 3*lda)) = result.GetElem(3)
+				*(*uint32)(column) = result.Elem(0)
+				*(*uint32)(unsafe.Add(column, lda)) = result.Elem(1)
+				*(*uint32)(unsafe.Add(column, 2*lda)) = result.Elem(2)
+				*(*uint32)(unsafe.Add(column, 3*lda)) = result.Elem(3)
 			}
 		}
 	}
@@ -93,14 +93,14 @@ func gerStridedPositiveSIMD(m, n uintptr, alpha float32, x []float32, incX uintp
 		if j+4 <= n {
 			v := gatherStridedPointer4(unsafe.Add(yp, j*incY), incY)
 			dst := (*[4]float32)(unsafe.Add(row, j*4))
-			v.Mul(scale.GetLo()).Add(archsimd.LoadFloat32x4Array(dst)).StoreArray(dst)
+			v.Mul(scale.Lo()).Add(archsimd.LoadFloat32x4Array(dst)).StoreArray(dst)
 			j += 4
 		}
 		for ; j < n; j++ {
 			v := archsimd.BroadcastUint32x4(*(*uint32)(unsafe.Add(yp, j*incY))).AsFloat32x4()
 			dst := (*uint32)(unsafe.Add(row, j*4))
 			av := archsimd.BroadcastUint32x4(*dst).AsFloat32x4()
-			*dst = v.Mul(scale.GetLo()).Add(av).AsUint32x4().GetElem(0)
+			*dst = v.Mul(scale.Lo()).Add(av).AsUint32x4().Elem(0)
 		}
 	}
 }

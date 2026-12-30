@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package c64
 
@@ -14,7 +14,7 @@ import (
 func dotcUnitaryUncachedReference(x, y []complex64) complex64 {
 	n := len(x)
 	if n >= 4 && complexNativeSIMD() {
-		width := simd.VectorBitSize()
+		width := simd.VectorBits()
 		if width >= 256 && (width == 256 || n < 512) {
 			// Call the native leaf directly from this public entry, avoiding
 			// the shared helper's additional argument-copy frame.
@@ -31,7 +31,7 @@ func dotcUnitaryUncachedReference(x, y []complex64) complex64 {
 func dotuUnitaryUncachedReference(x, y []complex64) complex64 {
 	n := len(x)
 	if n >= 4 && complexNativeSIMD() {
-		width := simd.VectorBitSize()
+		width := simd.VectorBits()
 		if width >= 256 && (width == 256 || n < 512) {
 			// Call the native leaf directly from this public entry, avoiding
 			// the shared helper's additional argument-copy frame.

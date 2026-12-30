@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -19,7 +19,7 @@ func shortElementwiseHardwareSIMD(n int) bool {
 
 // Scaling uses four-lane vectors; Linf retains its two-lane native path.
 func shortScalHardwareSIMD(n int) bool {
-	return shortElementwiseHardwareSIMD(n) && simd.VectorBitSize() >= 256
+	return shortElementwiseHardwareSIMD(n) && simd.VectorBits() >= 256
 }
 
 // linfShortHardwareSIMD uses complete two-element loads only. The nonnegative
@@ -56,10 +56,10 @@ func linfShortHardwareSIMD(x, y []float64) (float64, bool) {
 		}
 		xp, yp = unsafe.Add(xp, 16), unsafe.Add(yp, 16)
 	}
-	if math.IsNaN(checksum.GetElem(0) + checksum.GetElem(1)) {
+	if math.IsNaN(checksum.Elem(0) + checksum.Elem(1)) {
 		return 0, false
 	}
-	result := max(a.GetElem(0), a.GetElem(1))
+	result := max(a.Elem(0), a.Elem(1))
 	if n > 0 {
 		v := math.Abs(*(*float64)(yp) - *(*float64)(xp))
 		if math.IsNaN(v) {
@@ -112,7 +112,7 @@ func scalShortHardwareSIMD(dst []float64, alpha float64, x []float64) {
 		xp, dp = unsafe.Add(xp, 32), unsafe.Add(dp, 32)
 	}
 	if n >= 2 {
-		archsimd.LoadFloat64x2Array((*[2]float64)(xp)).Mul(a.GetLo()).StoreArray((*[2]float64)(dp))
+		archsimd.LoadFloat64x2Array((*[2]float64)(xp)).Mul(a.Lo()).StoreArray((*[2]float64)(dp))
 		n -= 2
 		if n > 0 {
 			xp, dp = unsafe.Add(xp, 16), unsafe.Add(dp, 16)
@@ -126,6 +126,6 @@ func scalShortHardwareSIMD(dst []float64, alpha float64, x []float64) {
 
 // The native pointer loop also handles long vectors at the 256-bit width.
 func scalToHardwareSIMD(n int) bool {
-	width := simd.VectorBitSize()
+	width := simd.VectorBits()
 	return (n < 64 || width == 256) && width >= 256 && !simd.Emulated() && archsimd.X86.AVX2()
 }

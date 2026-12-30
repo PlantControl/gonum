@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -14,7 +14,7 @@ import (
 )
 
 func gemvTSmallHardwareSIMD(m, n uintptr, alpha float64, a []float64, lda uintptr, x []float64, beta float64, y []float64) bool {
-	if n < 4 || n > 16 || m == 0 || m > uintptr(len(x)) || n > uintptr(len(y)) || n > uintptr(len(a)) || lda < n || (m > 1 && m-1 > (uintptr(len(a))-n)/lda) || simd.Emulated() || simd.VectorBitSize() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
+	if n < 4 || n > 16 || m == 0 || m > uintptr(len(x)) || n > uintptr(len(y)) || n > uintptr(len(a)) || lda < n || (m > 1 && m-1 > (uintptr(len(a))-n)/lda) || simd.Emulated() || simd.VectorBits() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
 		return false
 	}
 	gemvTSmallNativeSIMD(m, n, math.Float64bits(alpha), math.Float64bits(beta), unsafe.Pointer(unsafe.SliceData(a)), unsafe.Pointer(unsafe.SliceData(x)), unsafe.Pointer(unsafe.SliceData(y)), lda*8)
@@ -92,16 +92,16 @@ func gemvTSmallNativeSIMD(m, n uintptr, alphaBits, betaBits uint64, ap, xp, yp u
 			y3 = archsimd.LoadFloat64x4Array((*[4]float64)(unsafe.Add(ap3, 96))).Mul(xv3).Add(y3)
 		}
 		if n&2 != 0 {
-			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap0, pairOffset))).Mul(xv0.GetLo()).Add(pair)
-			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap1, pairOffset))).Mul(xv1.GetLo()).Add(pair)
-			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap2, pairOffset))).Mul(xv2.GetLo()).Add(pair)
-			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap3, pairOffset))).Mul(xv3.GetLo()).Add(pair)
+			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap0, pairOffset))).Mul(xv0.Lo()).Add(pair)
+			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap1, pairOffset))).Mul(xv1.Lo()).Add(pair)
+			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap2, pairOffset))).Mul(xv2.Lo()).Add(pair)
+			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap3, pairOffset))).Mul(xv3.Lo()).Add(pair)
 		}
 		if n&1 != 0 {
-			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap0, oddOffset))).AsFloat64x2().Mul(xv0.GetLo()).Add(odd)
-			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap1, oddOffset))).AsFloat64x2().Mul(xv1.GetLo()).Add(odd)
-			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap2, oddOffset))).AsFloat64x2().Mul(xv2.GetLo()).Add(odd)
-			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap3, oddOffset))).AsFloat64x2().Mul(xv3.GetLo()).Add(odd)
+			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap0, oddOffset))).AsFloat64x2().Mul(xv0.Lo()).Add(odd)
+			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap1, oddOffset))).AsFloat64x2().Mul(xv1.Lo()).Add(odd)
+			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap2, oddOffset))).AsFloat64x2().Mul(xv2.Lo()).Add(odd)
+			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap3, oddOffset))).AsFloat64x2().Mul(xv3.Lo()).Add(odd)
 		}
 		m -= 4
 		if m == 0 {
@@ -123,10 +123,10 @@ func gemvTSmallNativeSIMD(m, n uintptr, alphaBits, betaBits uint64, ap, xp, yp u
 			y3 = archsimd.LoadFloat64x4Array((*[4]float64)(unsafe.Add(ap, 96))).Mul(xv).Add(y3)
 		}
 		if n&2 != 0 {
-			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap, pairOffset))).Mul(xv.GetLo()).Add(pair)
+			pair = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(ap, pairOffset))).Mul(xv.Lo()).Add(pair)
 		}
 		if n&1 != 0 {
-			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap, oddOffset))).AsFloat64x2().Mul(xv.GetLo()).Add(odd)
+			odd = archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(ap, oddOffset))).AsFloat64x2().Mul(xv.Lo()).Add(odd)
 		}
 		m--
 		if m == 0 {
@@ -149,7 +149,7 @@ func gemvTSmallNativeSIMD(m, n uintptr, alphaBits, betaBits uint64, ap, xp, yp u
 		pair.StoreArray((*[2]float64)(unsafe.Add(yp, pairOffset)))
 	}
 	if n&1 != 0 {
-		*(*uint64)(unsafe.Add(yp, oddOffset)) = odd.ToBits().GetElem(0)
+		*(*uint64)(unsafe.Add(yp, oddOffset)) = odd.ToBits().Elem(0)
 	}
 	archsimd.ClearAVXUpperBits()
 }

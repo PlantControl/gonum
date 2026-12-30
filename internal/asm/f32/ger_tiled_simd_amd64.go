@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -150,7 +150,7 @@ func gerTiledPositiveSIMD(m, n uintptr, alpha float32, x []float32, incX uintptr
 					}
 					if remain&4 != 0 {
 						dst := (*[4]float32)(unsafe.Add(row, j4*4))
-						y4.Mul(scale.GetLo()).Add(archsimd.LoadFloat32x4Array(dst)).StoreArray(dst)
+						y4.Mul(scale.Lo()).Add(archsimd.LoadFloat32x4Array(dst)).StoreArray(dst)
 					}
 					if tail != 0 {
 						dst := unsafe.Add(row, jt*4)
@@ -164,14 +164,14 @@ func gerTiledPositiveSIMD(m, n uintptr, alpha float32, x []float32, incX uintptr
 						if tail == 3 {
 							av = av.SetElem(2, *(*uint32)(unsafe.Add(dst, 8)))
 						}
-						result := yt.AsFloat32x4().Mul(scale.GetLo()).Add(av.AsFloat32x4()).AsUint32x4()
+						result := yt.AsFloat32x4().Mul(scale.Lo()).Add(av.AsFloat32x4()).AsUint32x4()
 						if tail >= 2 {
-							*(*uint64)(dst) = result.AsUint64x2().GetElem(0)
+							*(*uint64)(dst) = result.AsUint64x2().Elem(0)
 						} else {
-							*(*uint32)(dst) = result.GetElem(0)
+							*(*uint32)(dst) = result.Elem(0)
 						}
 						if tail == 3 {
-							*(*uint32)(unsafe.Add(dst, 8)) = result.GetElem(2)
+							*(*uint32)(unsafe.Add(dst, 8)) = result.Elem(2)
 						}
 					}
 				}

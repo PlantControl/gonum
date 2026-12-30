@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -85,12 +85,12 @@ func complexAxpy8SIMD(dst, x, y []float64, ar archsimd.Float64x8, imagAlpha floa
 	// Finish with exact smaller vectors to keep scalar tail work out of the caller.
 	if len(x) >= 4 {
 		xv := archsimd.LoadFloat64x4(x[:4])
-		xv.Mul(ar.GetLo()).Add(xv.ConcatPermuteScalarsGrouped(1, 2, xv).Mul(ai.GetLo())).Add(archsimd.LoadFloat64x4(y[:4])).Store(dst[:4])
+		xv.Mul(ar.Lo()).Add(xv.ConcatPermuteScalarsGrouped(1, 2, xv).Mul(ai.Lo())).Add(archsimd.LoadFloat64x4(y[:4])).Store(dst[:4])
 		x, y, dst = x[4:], y[4:], dst[4:]
 	}
 	if len(x) >= 2 {
 		xv := archsimd.LoadFloat64x2(x[:2])
-		xv.Mul(ar.GetLo().GetLo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo().GetLo())).Add(archsimd.LoadFloat64x2(y[:2])).Store(dst[:2])
+		xv.Mul(ar.Lo().Lo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo().Lo())).Add(archsimd.LoadFloat64x2(y[:2])).Store(dst[:2])
 		x, y, dst = x[2:], y[2:], dst[2:]
 	}
 	return n - len(x)
@@ -108,12 +108,12 @@ func complexScal8SIMD(x []float64, ar archsimd.Float64x8, imagAlpha float64) int
 	// Finish with exact smaller vectors to keep scalar tail work out of the caller.
 	if len(x) >= 4 {
 		xv := archsimd.LoadFloat64x4(x[:4])
-		xv.Mul(ar.GetLo()).Add(xv.ConcatPermuteScalarsGrouped(1, 2, xv).Mul(ai.GetLo())).Store(x[:4])
+		xv.Mul(ar.Lo()).Add(xv.ConcatPermuteScalarsGrouped(1, 2, xv).Mul(ai.Lo())).Store(x[:4])
 		x = x[4:]
 	}
 	if len(x) >= 2 {
 		xv := archsimd.LoadFloat64x2(x[:2])
-		xv.Mul(ar.GetLo().GetLo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo().GetLo())).Store(x[:2])
+		xv.Mul(ar.Lo().Lo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo().Lo())).Store(x[:2])
 		x = x[2:]
 	}
 	return n - len(x)
@@ -186,7 +186,7 @@ func complexAxpy4SIMD(dst, x, y []float64, ar archsimd.Float64x4, imagAlpha floa
 	// Finish with exact smaller vectors to keep scalar tail work out of the caller.
 	if len(x) >= 2 {
 		xv := archsimd.LoadFloat64x2(x[:2])
-		xv.Mul(ar.GetLo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo())).Add(archsimd.LoadFloat64x2(y[:2])).Store(dst[:2])
+		xv.Mul(ar.Lo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo())).Add(archsimd.LoadFloat64x2(y[:2])).Store(dst[:2])
 		x, y, dst = x[2:], y[2:], dst[2:]
 	}
 	return n - len(x)
@@ -204,7 +204,7 @@ func complexScal4SIMD(x []float64, ar archsimd.Float64x4, imagAlpha float64) int
 	// Finish with exact smaller vectors to keep scalar tail work out of the caller.
 	if len(x) >= 2 {
 		xv := archsimd.LoadFloat64x2(x[:2])
-		xv.Mul(ar.GetLo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo())).Store(x[:2])
+		xv.Mul(ar.Lo()).Add(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo())).Store(x[:2])
 		x = x[2:]
 	}
 	return n - len(x)

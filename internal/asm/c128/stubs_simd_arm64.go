@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && arm64 && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && arm64 && !safe && !noasm && !gccgo
 
 package c128
 
@@ -203,7 +203,7 @@ func dotUnitarySIMD(x, y []complex128, conjugate bool) (sum complex128) {
 	for ; i < len(x); i++ {
 		acc = acc.Add(complexProductVector(loadComplex128(x, i), loadComplex128(y, i), conjugate))
 	}
-	return complex(acc.GetElem(0), acc.GetElem(1))
+	return complex(acc.Elem(0), acc.Elem(1))
 }
 
 func complexProductVector(x, y archsimd.Float64x2, conjugate bool) archsimd.Float64x2 {
@@ -211,7 +211,7 @@ func complexProductVector(x, y archsimd.Float64x2, conjugate bool) archsimd.Floa
 	xr := xb.InterleaveEven(xb).BitsToFloat64()
 	xi := xb.InterleaveOdd(xb).BitsToFloat64()
 	yb := y.ToBits().ReshapeToUint8s()
-	yswap := yb.ConcatShiftBytesRight(yb, 8).ReshapeToUint64s().BitsToFloat64()
+	yswap := yb.ConcatWindow(yb, 8).ReshapeToUint64s().BitsToFloat64()
 	if conjugate {
 		yswap = yswap.ToBits().Xor(archsimd.LoadUint64x2([]uint64{0, 1 << 63})).BitsToFloat64()
 	} else {

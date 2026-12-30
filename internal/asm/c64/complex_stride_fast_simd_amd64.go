@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -66,17 +66,17 @@ func complexAxpyIncUncheckedSIMD(dst unsafe.Pointer, sd uintptr, alpha complex64
 		x1, y1 := complexPairAtSIMD(x, 2*sx, sx), complexPairAtSIMD(y, 2*sy, sy)
 		r0 := x0.Mul(ar).AddOddSubEven(x0.ConcatPermuteScalars(1, 0, 7, 6, x0).Mul(ai)).Add(y0).AsUint64x2()
 		r1 := x1.Mul(ar).AddOddSubEven(x1.ConcatPermuteScalars(1, 0, 7, 6, x1).Mul(ai)).Add(y1).AsUint64x2()
-		*(*uint64)(dst) = r0.GetElem(0)
-		*(*uint64)(unsafe.Add(dst, sd)) = r0.GetElem(1)
-		*(*uint64)(unsafe.Add(dst, 2*sd)) = r1.GetElem(0)
-		*(*uint64)(unsafe.Add(dst, 3*sd)) = r1.GetElem(1)
+		*(*uint64)(dst) = r0.Elem(0)
+		*(*uint64)(unsafe.Add(dst, sd)) = r0.Elem(1)
+		*(*uint64)(unsafe.Add(dst, 2*sd)) = r1.Elem(0)
+		*(*uint64)(unsafe.Add(dst, 3*sd)) = r1.Elem(1)
 		x, y, dst = unsafe.Add(x, 4*sx), unsafe.Add(y, 4*sy), unsafe.Add(dst, 4*sd)
 	}
 	for ; n >= 2; n -= 2 {
 		x0, y0 := complexPairAtSIMD(x, 0, sx), complexPairAtSIMD(y, 0, sy)
 		r := x0.Mul(ar).AddOddSubEven(x0.ConcatPermuteScalars(1, 0, 7, 6, x0).Mul(ai)).Add(y0).AsUint64x2()
-		*(*uint64)(dst) = r.GetElem(0)
-		*(*uint64)(unsafe.Add(dst, sd)) = r.GetElem(1)
+		*(*uint64)(dst) = r.Elem(0)
+		*(*uint64)(unsafe.Add(dst, sd)) = r.Elem(1)
 		if n == 2 {
 			return
 		}
@@ -119,7 +119,7 @@ func complexDotIncUncheckedSIMD(x, y unsafe.Pointer, n, sx, sy uintptr, conjugat
 	}
 	result := r0.ConcatAddPairs(i0)
 	result = result.ConcatAddPairs(result)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }
 
 func complexDotIncEightSIMD(x, y unsafe.Pointer, n, sx, sy uintptr, conjugate bool) complex64 {
@@ -156,5 +156,5 @@ func complexDotIncEightSIMD(x, y unsafe.Pointer, n, sx, sy uintptr, conjugate bo
 	}
 	result := r0.ConcatAddPairs(i0)
 	result = result.ConcatAddPairs(result)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }

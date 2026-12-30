@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package c128
 
@@ -24,7 +24,7 @@ func AxpyUnitaryToSIMD(dst []complex128, alpha complex128, x, y []complex128) {
 		}
 		return
 	}
-	if n < 64 && complexNativeSIMD() && simd.VectorBitSize() >= 256 {
+	if n < 64 && complexNativeSIMD() && simd.VectorBits() >= 256 {
 		complexAxpyShortSIMD(dst, x, y, alpha)
 		return
 	}
@@ -101,7 +101,7 @@ func DotuUnitarySIMD(x, y []complex128) complex128 {
 }
 
 func portableDotUnitarySIMD(x, y []complex128, conjugate bool) complex128 {
-	if len(x) >= 4 && len(x) < 64 && complexNativeSIMD() && simd.VectorBitSize() >= 256 {
+	if len(x) >= 4 && len(x) < 64 && complexNativeSIMD() && simd.VectorBits() >= 256 {
 		sum := complexDotShortSIMD(x, y, conjugate)
 		if math.Float64bits(real(sum))&0x7ff0000000000000 != 0x7ff0000000000000 && math.Float64bits(imag(sum))&0x7ff0000000000000 != 0x7ff0000000000000 {
 			return sum
@@ -198,7 +198,7 @@ func conj128(value complex128) complex128 {
 }
 
 func DscalUnitarySIMD(alpha float64, x []complex128) {
-	if len(x) >= 4 && (len(x) < 64 || simd.VectorBitSize() == 256) && complexNativeSIMD() && simd.VectorBitSize() >= 256 {
+	if len(x) >= 4 && (len(x) < 64 || simd.VectorBits() == 256) && complexNativeSIMD() && simd.VectorBits() >= 256 {
 		complexDscalShortSIMD(alpha, x)
 		return
 	}
@@ -225,7 +225,7 @@ func ScalUnitarySIMD(alpha complex128, x []complex128) {
 		}
 		return
 	}
-	if (len(x) < 64 || simd.VectorBitSize() == 256) && complexNativeSIMD() && simd.VectorBitSize() >= 256 {
+	if (len(x) < 64 || simd.VectorBits() == 256) && complexNativeSIMD() && simd.VectorBits() >= 256 {
 		complexScalShortSIMD(alpha, x)
 		return
 	}

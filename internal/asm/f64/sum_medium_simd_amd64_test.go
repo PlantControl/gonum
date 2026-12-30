@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -20,7 +20,7 @@ func TestSIMDSumMediumGroupingRecovery(t *testing.T) {
 	if !(got == want || math.IsNaN(got) && math.IsNaN(want)) {
 		t.Fatalf("got=%g want=%g", got, want)
 	}
-	if !simd.Emulated() && simd.VectorBitSize() == 512 && got != m {
+	if !simd.Emulated() && simd.VectorBits() == 512 && got != m {
 		t.Fatalf("lost original finite grouping: %g", got)
 	}
 }

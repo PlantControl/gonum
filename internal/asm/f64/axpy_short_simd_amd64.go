@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -14,7 +14,7 @@ import (
 )
 
 func AxpyUnitarySIMD(alpha float64, x, y []float64) {
-	if len(x) < 64 && !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() {
+	if len(x) < 64 && !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() {
 		if len(x) == 0 {
 			return
 		}
@@ -27,7 +27,7 @@ func AxpyUnitarySIMD(alpha float64, x, y []float64) {
 	axpyUnitaryPortableSIMD(alpha, x, y)
 }
 func AxpyUnitaryToSIMD(dst []float64, alpha float64, x, y []float64) {
-	if len(x) < 64 && !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() {
+	if len(x) < 64 && !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() {
 		if len(x) == 0 {
 			return
 		}
@@ -64,7 +64,7 @@ func axpyShortNativeSIMD(n int, xp, yp, dp unsafe.Pointer, alpha float64) {
 		}
 		xp, yp, dp = unsafe.Add(xp, 32), unsafe.Add(yp, 32), unsafe.Add(dp, 32)
 	}
-	a2 := a.GetLo()
+	a2 := a.Lo()
 	if n >= 2 {
 		archsimd.LoadFloat64x2Array((*[2]float64)(xp)).Mul(a2).Add(archsimd.LoadFloat64x2Array((*[2]float64)(yp))).StoreArray((*[2]float64)(dp))
 		n -= 2
@@ -78,7 +78,7 @@ func axpyShortNativeSIMD(n int, xp, yp, dp unsafe.Pointer, alpha float64) {
 		var xv, yv archsimd.Uint64x2
 		xv = xv.SetElem(0, *(*uint64)(xp))
 		yv = yv.SetElem(0, *(*uint64)(yp))
-		out := xv.AsFloat64x2().Mul(a2).Add(yv.AsFloat64x2()).ToBits().GetElem(0)
+		out := xv.AsFloat64x2().Mul(a2).Add(yv.AsFloat64x2()).ToBits().Elem(0)
 		*(*uint64)(dp) = out
 	}
 	archsimd.ClearAVXUpperBits()

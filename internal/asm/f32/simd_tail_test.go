@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package f32
 
@@ -145,7 +145,7 @@ func TestSIMDReductionFiniteCancellation(t *testing.T) {
 // These arrangements cancel in the original 16-lane grouping, but both a
 // narrower grouping and a whole-input sequential retry can overflow.
 func TestSIMDReductionPreservesOriginalGrouping(t *testing.T) {
-	if !hardwareStridedSIMD || simd.Emulated() || simd.VectorBitSize() != 512 {
+	if !hardwareStridedSIMD || simd.Emulated() || simd.VectorBits() != 512 {
 		t.Skip("regression for original 16-lane AMD64 grouping")
 	}
 	m := float32(0.75 * math.MaxFloat32)

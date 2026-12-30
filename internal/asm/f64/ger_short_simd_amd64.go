@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -17,7 +17,7 @@ import (
 // checks precede every pointer access; dependent or descending inputs retain
 // the checked sequential implementation.
 func gerEightHardwareSIMD(m uintptr, alpha float64, x, y, a []float64, lda uintptr) bool {
-	if m == 0 || m > uintptr(len(x)) || len(y) < 8 || len(a) < 8 || lda < 8 || (m > 1 && m-1 > uintptr(len(a)-8)/lda) || simd.Emulated() || simd.VectorBitSize() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
+	if m == 0 || m > uintptr(len(x)) || len(y) < 8 || len(a) < 8 || lda < 8 || (m > 1 && m-1 > uintptr(len(a)-8)/lda) || simd.Emulated() || simd.VectorBits() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
 		return false
 	}
 	gerEightNativeSIMD(m, alpha, unsafe.Pointer(unsafe.SliceData(x)), unsafe.Pointer(unsafe.SliceData(y)), unsafe.Pointer(unsafe.SliceData(a)), lda*8)

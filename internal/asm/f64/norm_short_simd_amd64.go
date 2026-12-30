@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -14,16 +14,16 @@ import (
 )
 
 func normShortHardwareAvailableSIMD() bool {
-	return !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() && archsimd.X86.FMA()
+	return !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() && archsimd.X86.FMA()
 }
 
 // The final tree reduction carries the rounding error at every addition.
 func normFinishNative256(sum, correction archsimd.Float64x4, n int) float64 {
-	a, b := sum.GetLo(), sum.GetHi()
+	a, b := sum.Lo(), sum.Hi()
 	next := a.Add(b)
 	virtual := next.Sub(a)
 	err := a.Sub(next.Sub(virtual)).Add(b.Sub(virtual))
-	corr := correction.GetLo().Add(correction.GetHi()).Add(err)
+	corr := correction.Lo().Add(correction.Hi()).Add(err)
 	var reduced [4]float64
 	next.StoreArray((*[2]float64)(reduced[:2]))
 	corr.StoreArray((*[2]float64)(reduced[2:]))

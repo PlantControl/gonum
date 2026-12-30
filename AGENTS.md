@@ -5,7 +5,7 @@ PlantControl fork of Gonum. Module `plantcontrol.org/v1/gonum`. Everything after
 ## Scope
 
 - Focus on `blas/` and `lapack/`. Add LAPACK routines when a consumer needs them.
-- SIMD work (ARM64 and AMD64) lives on `simd`; `main` stays portable until Go SIMD is GA. Build and test SIMD with `GOEXPERIMENT=simd` on Go 1.27+.
+- SIMD work (ARM64 and AMD64) lives on `simd`; `main` stays portable until Go SIMD is GA. SIMD needs Go 1.28+. Production kernels use the stable `simd` API (`goexperiment.simdstable`, on by default). The AMD64 comparison candidates in `internal/asm` need `GOEXPERIMENT=simd`, so test with and without it.
 - Branch for SIMD changes from `simd` and open PRs against it. Merge `main` into `simd` regularly.
 - Other packages get maintenance only. Don't port upstream churn unless asked.
 - Never offer or open PRs to upstream gonum/gonum. Upstream rejects AI-generated code.

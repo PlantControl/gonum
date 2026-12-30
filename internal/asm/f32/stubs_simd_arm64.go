@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && arm64 && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && arm64 && !safe && !noasm && !gccgo
 
 package f32
 
@@ -105,7 +105,7 @@ func DotUnitary(x, y []float32) (sum float32) {
 		sum0 = archsimd.LoadFloat32x4(x[i:]).MulAdd(archsimd.LoadFloat32x4(y[i:]), sum0)
 	}
 	pairs := sum0.ConcatAddPairs(sum0)
-	sum = pairs.ConcatAddPairs(pairs).GetElem(0)
+	sum = pairs.ConcatAddPairs(pairs).Elem(0)
 	for ; i < len(x); i++ {
 		sum += x[i] * y[i]
 	}
@@ -135,19 +135,19 @@ func DdotUnitary(x, y []float32) (sum float64) {
 		y0 := archsimd.LoadFloat32x4(y[i:])
 		x1 := archsimd.LoadFloat32x4(x[i+4:])
 		y1 := archsimd.LoadFloat32x4(y[i+4:])
-		sum0 = x0.ConvertLo2ToFloat64().MulAdd(y0.ConvertLo2ToFloat64(), sum0)
-		sum1 = x0.HiToLo().ConvertLo2ToFloat64().MulAdd(y0.HiToLo().ConvertLo2ToFloat64(), sum1)
-		sum2 = x1.ConvertLo2ToFloat64().MulAdd(y1.ConvertLo2ToFloat64(), sum2)
-		sum3 = x1.HiToLo().ConvertLo2ToFloat64().MulAdd(y1.HiToLo().ConvertLo2ToFloat64(), sum3)
+		sum0 = x0.ConvertToFloat64().MulAdd(y0.ConvertToFloat64(), sum0)
+		sum1 = x0.HiToLo().ConvertToFloat64().MulAdd(y0.HiToLo().ConvertToFloat64(), sum1)
+		sum2 = x1.ConvertToFloat64().MulAdd(y1.ConvertToFloat64(), sum2)
+		sum3 = x1.HiToLo().ConvertToFloat64().MulAdd(y1.HiToLo().ConvertToFloat64(), sum3)
 	}
 	sum0 = sum0.Add(sum1).Add(sum2.Add(sum3))
 	for ; i+4 <= len(x); i += 4 {
 		xv := archsimd.LoadFloat32x4(x[i:])
 		yv := archsimd.LoadFloat32x4(y[i:])
-		sum0 = xv.ConvertLo2ToFloat64().MulAdd(yv.ConvertLo2ToFloat64(), sum0)
-		sum0 = xv.HiToLo().ConvertLo2ToFloat64().MulAdd(yv.HiToLo().ConvertLo2ToFloat64(), sum0)
+		sum0 = xv.ConvertToFloat64().MulAdd(yv.ConvertToFloat64(), sum0)
+		sum0 = xv.HiToLo().ConvertToFloat64().MulAdd(yv.HiToLo().ConvertToFloat64(), sum0)
 	}
-	sum = sum0.ConcatAddPairs(sum0).GetElem(0)
+	sum = sum0.ConcatAddPairs(sum0).Elem(0)
 	for ; i < len(x); i++ {
 		sum += float64(x[i]) * float64(y[i])
 	}

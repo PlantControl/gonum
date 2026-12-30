@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -53,7 +53,7 @@ func DotIncSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float32 {
 		}
 	}
 	pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	sum := pair.Elem(0) + pair.Elem(1)
 	for left > 0 {
 		sum += *(*float32)(xp) * *(*float32)(yp)
 		left--
@@ -86,7 +86,7 @@ func DdotIncSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float64 {
 	if incX == 1 && incY == 1 {
 		return DdotUnitarySIMD(x[ix:ix+n], y[iy:iy+n])
 	}
-	if simd.Emulated() || !archsimd.X86.AVX2() || simd.VectorBitSize() < 256 || !positiveStrideSIMD(len(x), ix, n, incX) || !positiveStrideSIMD(len(y), iy, n, incY) {
+	if simd.Emulated() || !archsimd.X86.AVX2() || simd.VectorBits() < 256 || !positiveStrideSIMD(len(x), ix, n, incX) || !positiveStrideSIMD(len(y), iy, n, incY) {
 		return ddotIncPortableEntrySIMD(x, y, n, incX, incY, ix, iy)
 	}
 	xp, yp := unsafe.Pointer(&x[ix]), unsafe.Pointer(&y[iy])
@@ -94,8 +94,8 @@ func DdotIncSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float64 {
 	left := n
 	var acc, acc1 archsimd.Float64x4
 	for left >= 8 {
-		acc = gatherStridedPointer4(xp, sx).ConvertToFloat64().Mul(gatherStridedPointer4(yp, sy).ConvertToFloat64()).Add(acc)
-		acc1 = gatherStridedPointer4(unsafe.Add(xp, 4*sx), sx).ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yp, 4*sy), sy).ConvertToFloat64()).Add(acc1)
+		acc = gatherStridedPointer4(xp, sx).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(yp, sy).Enlarge().ConvertToFloat64()).Add(acc)
+		acc1 = gatherStridedPointer4(unsafe.Add(xp, 4*sx), sx).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yp, 4*sy), sy).Enlarge().ConvertToFloat64()).Add(acc1)
 		left -= 8
 		if left == 0 {
 			break
@@ -104,13 +104,13 @@ func DdotIncSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float64 {
 	}
 	acc = acc.Add(acc1)
 	if left >= 4 {
-		acc = gatherStridedPointer4(xp, sx).ConvertToFloat64().Mul(gatherStridedPointer4(yp, sy).ConvertToFloat64()).Add(acc)
+		acc = gatherStridedPointer4(xp, sx).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(yp, sy).Enlarge().ConvertToFloat64()).Add(acc)
 		left -= 4
 		if left != 0 {
 			xp, yp = unsafe.Add(xp, 4*sx), unsafe.Add(yp, 4*sy)
 		}
 	}
-	pair := acc.GetLo().Add(acc.GetHi())
+	pair := acc.Lo().Add(acc.Hi())
 	// The store orders reduction before ClearAVXUpperBits. Pure GetElem
 	// operations can otherwise move after it and spill the wide accumulator.
 	var lanes [2]float64

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -13,7 +13,7 @@ import (
 )
 
 func TestGemvTEightFeatureAndSpanGuard(t *testing.T) {
-	available := !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2()
+	available := !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2()
 	for _, test := range []struct {
 		m, lda uintptr
 		valid  bool

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -30,8 +30,8 @@ func complexAxpyIncCheckedSIMD(dst []complex64, incDst, idst uintptr, alpha comp
 	for ; n >= 2; n -= 2 {
 		xv, yv := complexLoadPairSIMD(x, ix, incX), complexLoadPairSIMD(y, iy, incY)
 		result := xv.Mul(ar).AddOddSubEven(xv.ConcatPermuteScalars(1, 0, 7, 6, xv).Mul(ai)).Add(yv).AsUint64x2()
-		*(*uint64)(unsafe.Pointer(&dst[idst])) = result.GetElem(0)
-		*(*uint64)(unsafe.Pointer(&dst[idst+incDst])) = result.GetElem(1)
+		*(*uint64)(unsafe.Pointer(&dst[idst])) = result.Elem(0)
+		*(*uint64)(unsafe.Pointer(&dst[idst+incDst])) = result.Elem(1)
 		ix += 2 * incX
 		iy += 2 * incY
 		idst += 2 * incDst
@@ -73,7 +73,7 @@ func complexDotIncCheckedSIMD(x, y []complex64, n, incX, incY, ix, iy uintptr, c
 		iy += 2 * incY
 		n -= 2
 	}
-	sum := complex(sum0.GetElem(0)+sum0.GetElem(1), sum0.GetElem(2)+sum0.GetElem(3))
+	sum := complex(sum0.Elem(0)+sum0.Elem(1), sum0.Elem(2)+sum0.Elem(3))
 	if n > 0 {
 		v := x[ix]
 		if conjugate {
@@ -136,7 +136,7 @@ func complexDotShortNativeSIMD(x, y []complex64, conjugate bool) complex64 {
 		x, y = x[2:], y[2:]
 	}
 	sum0 = sum0.ConcatAddPairs(sum0)
-	sum := complex(sum0.GetElem(0), sum0.GetElem(1))
+	sum := complex(sum0.Elem(0), sum0.Elem(1))
 	if len(x) > 0 {
 		v := x[0]
 		if conjugate {
