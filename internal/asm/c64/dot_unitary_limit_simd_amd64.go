@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -15,7 +15,7 @@ var nativeDotUnitaryMaxSIMD = func() int {
 	if !complexNativeSIMD() {
 		return -1
 	}
-	width := simd.VectorBitSize()
+	width := simd.VectorBits()
 	if width < 256 {
 		return -1
 	}

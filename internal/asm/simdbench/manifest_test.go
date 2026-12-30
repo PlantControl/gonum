@@ -35,8 +35,8 @@ func TestAMD64SIMDCandidateCoverage(t *testing.T) {
 	fset := token.NewFileSet()
 	ctx := build.Default
 	ctx.GOARCH, ctx.GOOS = "amd64", "linux"
-	ctx.BuildTags = []string{"goexperiment.simd"}
-	ctx.ReleaseTags = append(ctx.ReleaseTags, "go1.27")
+	ctx.BuildTags = []string{"goexperiment.simd", "goexperiment.simdstable"}
+	ctx.ReleaseTags = append(ctx.ReleaseTags, "go1.28")
 	for _, pkg := range []string{"c128", "c64", "f32", "f64"} {
 		dir := filepath.Join(asmRoot, pkg)
 		checkPortableSIMDBuildConstraint(t, filepath.Join(dir, "simd.go"))
@@ -120,14 +120,14 @@ func checkPortableSIMDBuildConstraint(t *testing.T, path string) {
 	}
 	for _, arch := range []string{"amd64", "arm64", "riscv64"} {
 		if !expression.Eval(func(tag string) bool {
-			return tag == "go1.27" || tag == "goexperiment.simd" || tag == arch
+			return tag == "go1.28" || tag == "goexperiment.simd" || tag == "goexperiment.simdstable" || tag == arch
 		}) {
 			t.Errorf("%s is not portable to %s", path, arch)
 		}
 	}
 	for _, optOut := range []string{"safe", "noasm", "gccgo"} {
 		if expression.Eval(func(tag string) bool {
-			return tag == "go1.27" || tag == "goexperiment.simd" || tag == "amd64" || tag == optOut
+			return tag == "go1.28" || tag == "goexperiment.simd" || tag == "goexperiment.simdstable" || tag == "amd64" || tag == optOut
 		}) {
 			t.Errorf("%s does not honor %s", path, optOut)
 		}

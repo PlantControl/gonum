@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -14,7 +14,7 @@ import (
 )
 
 func normPeelAvailable() bool {
-	return !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() && archsimd.X86.FMA()
+	return !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2() && archsimd.X86.FMA()
 }
 
 func TestNormPeelSeedLaneBits(t *testing.T) {

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -32,7 +32,7 @@ func complexDotShortSIMD(x, y []complex128, conjugate bool) complex128 {
 		offset += 32
 		n -= 2
 	}
-	r, im := r0.GetLo().Add(r0.GetHi()), i0.GetLo().Add(i0.GetHi())
+	r, im := r0.Lo().Add(r0.Hi()), i0.Lo().Add(i0.Hi())
 	if n != 0 {
 		xv, yv := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(xp, offset))), archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(yp, offset)))
 		r, im = r.Add(xv.Mul(yv)), im.Add(xv.Mul(yv.ConcatPermuteScalars(1, 2, yv)))
@@ -45,5 +45,5 @@ func complexDotShortSIMD(x, y []complex128, conjugate bool) complex128 {
 		r = r.ToBits().Xor(sign).BitsToFloat64()
 	}
 	result := r.ConcatAddPairs(im)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }

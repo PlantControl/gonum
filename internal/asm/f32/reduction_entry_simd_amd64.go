@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -46,7 +46,7 @@ func DotUnitarySIMD(x, y []float32) float32 {
 			c = archsimd.LoadFloat32x8Array((*[8]float32)(unsafe.Add(xp, 64))).Mul(archsimd.LoadFloat32x8Array((*[8]float32)(unsafe.Add(yp, 64)))).Add(c)
 		}
 		a = a.Add(b).Add(c.Add(d))
-		quarter := a.GetLo().Add(a.GetHi())
+		quarter := a.Lo().Add(a.Hi())
 		if n&7 >= 4 {
 			quarter = quarter.Add(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, (n&^7)*4))).Mul(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(yp, (n&^7)*4)))))
 		}
@@ -71,7 +71,7 @@ func DotUnitarySIMD(x, y []float32) float32 {
 	// Pack the previous four 128-bit accumulators into two wider vectors.
 	// Normalize both halves of low to +0. The first accumulator cannot be -0,
 	// so normalizing the second chunk does not change their eventual a+b fold.
-	if len(x) >= 16 && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2() {
+	if len(x) >= 16 && simd.VectorBits() >= 256 && archsimd.X86.AVX2() {
 		n := len(x)
 		xp := unsafe.Pointer(&x[0])
 		ys := y[:len(x):len(x)]
@@ -85,8 +85,8 @@ func DotUnitarySIMD(x, y []float32) float32 {
 		if n >= 24 {
 			low = low.Add(archsimd.LoadFloat32x8Array((*[8]float32)(unsafe.Add(xp, 64))).Mul(archsimd.LoadFloat32x8Array((*[8]float32)(unsafe.Add(yp, 64)))))
 		}
-		a, b := low.GetLo(), low.GetHi()
-		c, d := high.GetLo(), high.GetHi()
+		a, b := low.Lo(), low.Hi()
+		c, d := high.Lo(), high.Hi()
 		if n&7 >= 4 {
 			c = c.Add(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, (n&^7)*4))).Mul(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(yp, (n&^7)*4)))))
 		}
@@ -142,12 +142,12 @@ func DotUnitarySIMD(x, y []float32) float32 {
 			d = d.Add(tail.AsUint32x4().SetElem(0, 0).AsFloat32x4())
 			acc := a.Add(b).Add(c.Add(d))
 			pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-			result = pair.GetElem(0) + pair.GetElem(1)
+			result = pair.Elem(0) + pair.Elem(1)
 			goto finish
 		}
 		acc := a.Add(b).Add(c.Add(d))
 		pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-		sum := pair.GetElem(0) + pair.GetElem(1)
+		sum := pair.Elem(0) + pair.Elem(1)
 		for i, v := range xs {
 			sum += v * ys[i]
 		}
@@ -195,7 +195,7 @@ func SumSIMD(x []float32) float32 {
 			c = archsimd.LoadFloat32x8Array((*[8]float32)(unsafe.Add(xp, 64))).Add(c)
 		}
 		a = a.Add(b).Add(c.Add(d))
-		quarter := a.GetLo().Add(a.GetHi())
+		quarter := a.Lo().Add(a.Hi())
 		if n&7 >= 4 {
 			quarter = quarter.Add(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, (n&^7)*4))))
 		}
@@ -251,12 +251,12 @@ func SumSIMD(x []float32) float32 {
 			d = d.Add(archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, (n-4)*4))).AsUint32x4().SetElem(0, 0).AsFloat32x4())
 			acc := a.Add(b).Add(c.Add(d))
 			pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-			result = pair.GetElem(0) + pair.GetElem(1)
+			result = pair.Elem(0) + pair.Elem(1)
 			goto finish
 		}
 		acc := a.Add(b).Add(c.Add(d))
 		pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-		sum := pair.GetElem(0) + pair.GetElem(1)
+		sum := pair.Elem(0) + pair.Elem(1)
 		for ; i < n; i++ {
 			sum += *(*float32)(unsafe.Add(xp, i*4))
 		}

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -77,7 +77,7 @@ func gerTiledWideNativeSIMD(m, n uintptr, alphaBits uint64, xp, yp, ap unsafe.Po
 			y := archsimd.LoadFloat64x4Array((*[4]float64)(unsafe.Add(yp, j*8)))
 			xr, ar := xb, unsafe.Add(ab, j*8)
 			for left := rows; left > 0; {
-				scale := archsimd.BroadcastUint64x4(*(*uint64)(xr)).AsFloat64x4().Mul(alpha.GetLo())
+				scale := archsimd.BroadcastUint64x4(*(*uint64)(xr)).AsFloat64x4().Mul(alpha.Lo())
 				dst := (*[4]float64)(ar)
 				y.Mul(scale).Add(archsimd.LoadFloat64x4Array(dst)).StoreArray(dst)
 				left--
@@ -92,7 +92,7 @@ func gerTiledWideNativeSIMD(m, n uintptr, alphaBits uint64, xp, yp, ap unsafe.Po
 			y := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(yp, j*8)))
 			xr, ar := xb, unsafe.Add(ab, j*8)
 			for left := rows; left > 0; {
-				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.GetLo().GetLo())
+				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.Lo().Lo())
 				dst := (*[2]float64)(ar)
 				y.Mul(scale).Add(archsimd.LoadFloat64x2Array(dst)).StoreArray(dst)
 				left--
@@ -107,10 +107,10 @@ func gerTiledWideNativeSIMD(m, n uintptr, alphaBits uint64, xp, yp, ap unsafe.Po
 			y := archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(yp, j*8))).AsFloat64x2()
 			xr, ar := xb, unsafe.Add(ab, j*8)
 			for left := rows; left > 0; {
-				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.GetLo().GetLo())
+				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.Lo().Lo())
 				dst := (*uint64)(ar)
 				value := archsimd.BroadcastUint64x2(*dst).AsFloat64x2()
-				*dst = y.Mul(scale).Add(value).AsUint64x2().GetElem(0)
+				*dst = y.Mul(scale).Add(value).AsUint64x2().Elem(0)
 				left--
 				if left == 0 {
 					break

@@ -15,7 +15,7 @@
 
 ## Production status
 
-With Go 1.27 SIMD on, measured ARM64 paths use portable kernels for real GEMM,
+With Go 1.28 or newer, measured ARM64 paths use portable kernels for real GEMM,
 selected contiguous GEMV shapes and sufficiently long float64 norms. All other
 candidates are for comparison only. AMD64 production keeps assembly dispatch,
 with the separately validated assembly correctness repairs.
@@ -28,7 +28,10 @@ assembly. The routine inventory identifies the remaining Go paths.
 
 ## Reproduce
 
-Use Go 1.27.1 or newer. Run the same-binary equivalence tests and benchmarks:
+Use Go 1.28 or newer. Production kernels use only the stable `simd` and
+`simd/archsimd` API, so a default build includes them. The AMD64 candidates use
+operations that need `GOEXPERIMENT=simd`. Older Go releases use the fallbacks.
+Run the same-binary equivalence tests and benchmarks:
 
 ```sh
 GOEXPERIMENT=simd go test ./internal/asm/simdbench
@@ -41,13 +44,13 @@ benchstat -col /implementation simd.txt
 If necessary, install `benchstat` with
 `go install golang.org/x/perf/cmd/benchstat@latest`.
 
-Do not change the `go` directive in `go.mod`. The Go 1.27 toolchain and
+Do not change the `go` directive in `go.mod`. The Go 1.28 toolchain and
 `GOEXPERIMENT=simd` satisfy the source build constraints.
 
 On Windows PowerShell, run the full comparison:
 
 ```powershell
-$env:GOTOOLCHAIN = "go1.27.1"
+$env:GOTOOLCHAIN = "go1.28rc1"
 $env:GOEXPERIMENT = "simd"
 $env:GOAMD64 = "v1"
 $env:GOMAXPROCS = "1"

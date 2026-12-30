@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && arm64 && !safe && !noasm && !gccgo
-// +build go1.27,goexperiment.simd,arm64,!safe,!noasm,!gccgo
+//go:build go1.28 && goexperiment.simdstable && arm64 && !safe && !noasm && !gccgo
+// +build go1.28,goexperiment.simdstable,arm64,!safe,!noasm,!gccgo
 
 package f64
 
@@ -46,7 +46,7 @@ func dotUnitaryArchSIMD(x, y *float64, n uintptr) (sum float64) {
 	for ; i+1 < n; i += 2 {
 		sum0 = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(px, i*8))).MulAdd(archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(py, i*8))), sum0)
 	}
-	sum = sum0.ConcatAddPairs(sum0).GetElem(0)
+	sum = sum0.ConcatAddPairs(sum0).Elem(0)
 	for ; i < n; i++ {
 		sum += *(*float64)(unsafe.Add(px, i*8)) * *(*float64)(unsafe.Add(py, i*8))
 	}

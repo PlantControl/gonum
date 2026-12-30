@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && arm64 && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && arm64 && !safe && !noasm && !gccgo
 
 package f32
 
@@ -29,7 +29,7 @@ func SasumUnitary(x []float32) float32 {
 	}
 	sum0 = sum0.Add(sum1).Add(sum2.Add(sum3))
 	pairs := sum0.ConcatAddPairs(sum0)
-	sum := pairs.ConcatAddPairs(pairs).GetElem(0)
+	sum := pairs.ConcatAddPairs(pairs).Elem(0)
 	for ; i < len(x); i++ {
 		sum += math32.Abs(x[i])
 	}
@@ -168,7 +168,7 @@ func transformRotUnitary(x, y []float32, c, s archsimd.Float32x4) {
 	for ; i < len(x); i++ {
 		vx := x[i]
 		vy := y[i]
-		x[i], y[i] = vx*c.GetElem(0)+vy*s.GetElem(0), vy*c.GetElem(0)-vx*s.GetElem(0)
+		x[i], y[i] = vx*c.Elem(0)+vy*s.Elem(0), vy*c.Elem(0)-vx*s.Elem(0)
 	}
 }
 
@@ -189,7 +189,7 @@ func transformUnitary(x, y []float32, h11, h12, h21, h22 archsimd.Float32x4) {
 	for ; i < len(x); i++ {
 		vx := x[i]
 		vy := y[i]
-		x[i], y[i] = vx*h11.GetElem(0)+vy*h12.GetElem(0), vx*h21.GetElem(0)+vy*h22.GetElem(0)
+		x[i], y[i] = vx*h11.Elem(0)+vy*h12.Elem(0), vx*h21.Elem(0)+vy*h22.Elem(0)
 	}
 }
 
@@ -210,7 +210,7 @@ func transformOffDiagonalUnitary(x, y []float32, h12, h21 archsimd.Float32x4) {
 	for ; i < len(x); i++ {
 		vx := x[i]
 		vy := y[i]
-		x[i], y[i] = vx+vy*h12.GetElem(0), vx*h21.GetElem(0)+vy
+		x[i], y[i] = vx+vy*h12.Elem(0), vx*h21.Elem(0)+vy
 	}
 }
 
@@ -231,6 +231,6 @@ func transformDiagonalUnitary(x, y []float32, h11, h22 archsimd.Float32x4) {
 	for ; i < len(x); i++ {
 		vx := x[i]
 		vy := y[i]
-		x[i], y[i] = vx*h11.GetElem(0)+vy, -vx+vy*h22.GetElem(0)
+		x[i], y[i] = vx*h11.Elem(0)+vy, -vx+vy*h22.Elem(0)
 	}
 }

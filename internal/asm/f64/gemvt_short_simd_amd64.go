@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -16,7 +16,7 @@ import (
 // Validate before scaling y: overlapping inputs retain the original sequential
 // updates, in which the scaling itself can change later matrix/vector inputs.
 func gemvTEightHardwareSIMD(m uintptr, alpha float64, a []float64, lda uintptr, x []float64, beta float64, y []float64) bool {
-	if m == 0 || m > uintptr(len(x)) || len(y) < 8 || len(a) < 8 || lda < 8 || (m > 1 && m-1 > uintptr(len(a)-8)/lda) || simd.Emulated() || simd.VectorBitSize() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
+	if m == 0 || m > uintptr(len(x)) || len(y) < 8 || len(a) < 8 || lda < 8 || (m > 1 && m-1 > uintptr(len(a)-8)/lda) || simd.Emulated() || simd.VectorBits() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
 		return false
 	}
 	gemvTEightNativeSIMD(m, math.Float64bits(alpha), math.Float64bits(beta), unsafe.Pointer(unsafe.SliceData(a)), unsafe.Pointer(unsafe.SliceData(x)), unsafe.Pointer(unsafe.SliceData(y)), lda*8)

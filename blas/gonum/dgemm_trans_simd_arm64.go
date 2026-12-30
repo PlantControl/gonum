@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && arm64 && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && arm64 && !safe && !noasm && !gccgo
 
 package gonum
 
@@ -55,8 +55,8 @@ func dgemmSerialNotTransSIMD(m, n, k int, a []float64, lda int, b []float64, ldb
 				sum00 = av.MulAdd(archsimd.LoadFloat64x2(b0[i:i+2:i+2]), sum00)
 				sum10 = av.MulAdd(archsimd.LoadFloat64x2(b1[i:i+2:i+2]), sum10)
 			}
-			dot0 := sum00.ConcatAddPairs(sum00).GetElem(0)
-			dot1 := sum10.ConcatAddPairs(sum10).GetElem(0)
+			dot0 := sum00.ConcatAddPairs(sum00).Elem(0)
+			dot1 := sum10.ConcatAddPairs(sum10).Elem(0)
 			for ; i < k; i++ {
 				dot0 = math.FMA(atmp[i], b0[i], dot0)
 				dot1 = math.FMA(atmp[i], b1[i], dot1)

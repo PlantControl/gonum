@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -16,10 +16,10 @@ import (
 // Bounds and independent inputs permit reusing each gathered column tile
 // across rows. Sparse inputs load only their selected elements.
 func gerTiledHardwareSIMD(m, n uintptr, alpha float64, x []float64, incX uintptr, y []float64, incY uintptr, a []float64, lda uintptr) bool {
-	if m < 4 || n < 4 || n > uintptr(len(a)) || lda < n || !simdPositiveSpan(len(x), m, incX, 0) || !simdPositiveSpan(len(y), n, incY, 0) || m-1 > uintptr(len(a)-int(n))/lda || simd.Emulated() || simd.VectorBitSize() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
+	if m < 4 || n < 4 || n > uintptr(len(a)) || lda < n || !simdPositiveSpan(len(x), m, incX, 0) || !simdPositiveSpan(len(y), n, incY, 0) || m-1 > uintptr(len(a)-int(n))/lda || simd.Emulated() || simd.VectorBits() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(a, x) || !simdMatrixDisjoint(a, y) {
 		return false
 	}
-	if incY == 1 && n >= 16 && simd.VectorBitSize() >= 512 && archsimd.X86.AVX512() {
+	if incY == 1 && n >= 16 && simd.VectorBits() >= 512 && archsimd.X86.AVX512() {
 		gerTiledWideNativeSIMD(m, n, math.Float64bits(alpha), unsafe.Pointer(unsafe.SliceData(x)), unsafe.Pointer(unsafe.SliceData(y)), unsafe.Pointer(unsafe.SliceData(a)), incX*8, lda*8)
 		return true
 	}
@@ -111,7 +111,7 @@ func gerTiledNativeSIMD(m, n uintptr, alphaBits uint64, xp, yp, ap unsafe.Pointe
 			y2 := gatherGerTwoSIMD(unsafe.Add(yp, j*incY), incY)
 			xr, ar := xb, unsafe.Add(ab, j*8)
 			for left := rows; left > 0; {
-				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.GetLo())
+				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.Lo())
 				dst := (*[2]float64)(ar)
 				y2.Mul(scale).Add(archsimd.LoadFloat64x2Array(dst)).StoreArray(dst)
 
@@ -127,10 +127,10 @@ func gerTiledNativeSIMD(m, n uintptr, alphaBits uint64, xp, yp, ap unsafe.Pointe
 			y1 := archsimd.BroadcastUint64x2(*(*uint64)(unsafe.Add(yp, j*incY))).AsFloat64x2()
 			xr, ar := xb, unsafe.Add(ab, j*8)
 			for left := rows; left > 0; {
-				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.GetLo())
+				scale := archsimd.BroadcastUint64x2(*(*uint64)(xr)).AsFloat64x2().Mul(alpha.Lo())
 				dst := (*uint64)(ar)
 				value := archsimd.BroadcastUint64x2(*dst).AsFloat64x2()
-				*dst = y1.Mul(scale).Add(value).AsUint64x2().GetElem(0)
+				*dst = y1.Mul(scale).Add(value).AsUint64x2().Elem(0)
 
 				left--
 				if left == 0 {

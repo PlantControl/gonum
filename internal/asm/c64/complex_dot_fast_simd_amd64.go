@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c64
 
@@ -45,7 +45,7 @@ func complexDotShortFastSIMD(x, y []complex64, conjugate bool) complex64 {
 	}
 	result := r0.ConcatAddPairs(i0)
 	result = result.ConcatAddPairs(result)
-	sum := complex(result.GetElem(0), result.GetElem(1))
+	sum := complex(result.Elem(0), result.Elem(1))
 	if len(x) != 0 {
 		value := x[0]
 		if conjugate {
@@ -77,7 +77,7 @@ func complexDotShortWideSIMD(x, y []complex64, conjugate bool) complex64 {
 		offset += 32
 		n -= 4
 	}
-	r, im := r0.GetLo().Add(r0.GetHi()), i0.GetLo().Add(i0.GetHi())
+	r, im := r0.Lo().Add(r0.Hi()), i0.Lo().Add(i0.Hi())
 	if n >= 2 {
 		xv, yv := archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(xp, offset))), archsimd.LoadFloat32x4Array((*[4]float32)(unsafe.Add(yp, offset)))
 		r, im = r.Add(xv.Mul(yv)), im.Add(xv.Mul(yv.ConcatPermuteScalars(1, 0, 7, 6, yv)))
@@ -98,5 +98,5 @@ func complexDotShortWideSIMD(x, y []complex64, conjugate bool) complex64 {
 	}
 	result := r.ConcatAddPairs(im)
 	result = result.ConcatAddPairs(result)
-	return complex(result.GetElem(0), result.GetElem(1))
+	return complex(result.Elem(0), result.Elem(1))
 }

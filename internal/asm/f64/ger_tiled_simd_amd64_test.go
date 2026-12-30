@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -53,7 +53,7 @@ func TestGerTiledExact(t *testing.T) {
 
 func TestGerTiledEligibility(t *testing.T) {
 	x, y, a := make([]float64, 16), make([]float64, 16), make([]float64, 64)
-	enabled := !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2()
+	enabled := !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2()
 	if got := gerTiledHardwareSIMD(4, 4, 0.5, x, 3, y, 3, a, 7); got != enabled {
 		t.Fatalf("valid tile eligibility got=%t want=%t", got, enabled)
 	}

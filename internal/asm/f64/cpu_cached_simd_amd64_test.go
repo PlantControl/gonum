@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -22,7 +22,7 @@ func TestSIMDCachedEligibility(t *testing.T) {
 			t.Errorf("short n=%d: admitted=%t, want %t", n, got, wantShort)
 		}
 		wantMedium := n < 128 && !simd.Emulated() &&
-			simd.VectorBitSize() >= 256 && archsimd.X86.AVX2()
+			simd.VectorBits() >= 256 && archsimd.X86.AVX2()
 		if got := n < nativeMediumSumLimitSIMD; got != wantMedium {
 			t.Errorf("medium n=%d: admitted=%t, want %t", n, got, wantMedium)
 		}

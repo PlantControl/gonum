@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -38,7 +38,7 @@ func l1NormIncHardwareSIMD(x []float64, n, inc int) (float64, bool) {
 		offset += 8 * step
 	}
 	s0 = s0.Add(s1).Add(s2.Add(s3))
-	sum := s0.GetElem(0) + s0.GetElem(1)
+	sum := s0.Elem(0) + s0.Elem(1)
 	for ; n > 0; n-- {
 		sum += math.Abs(*simdStrideAt(base, offset))
 		offset += step

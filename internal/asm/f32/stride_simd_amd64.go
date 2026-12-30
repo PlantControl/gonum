@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -37,10 +37,10 @@ func axpyIncHardwareSIMD(dst []float32, incDst, idst uintptr, alpha float32, x, 
 		xv := gatherStrided4(x, ix, incX)
 		yv := gatherStrided4(y, iy, incY)
 		out := xv.Mul(a).Add(yv).AsUint32x4()
-		*(*uint32)(unsafe.Pointer(&dst[idst])) = out.GetElem(0)
-		*(*uint32)(unsafe.Pointer(&dst[idst+incDst])) = out.GetElem(1)
-		*(*uint32)(unsafe.Pointer(&dst[idst+2*incDst])) = out.GetElem(2)
-		*(*uint32)(unsafe.Pointer(&dst[idst+3*incDst])) = out.GetElem(3)
+		*(*uint32)(unsafe.Pointer(&dst[idst])) = out.Elem(0)
+		*(*uint32)(unsafe.Pointer(&dst[idst+incDst])) = out.Elem(1)
+		*(*uint32)(unsafe.Pointer(&dst[idst+2*incDst])) = out.Elem(2)
+		*(*uint32)(unsafe.Pointer(&dst[idst+3*incDst])) = out.Elem(3)
 		ix += 4 * incX
 		iy += 4 * incY
 		idst += 4 * incDst
@@ -72,7 +72,7 @@ func dotIncHardwareSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) (float32,
 		n -= 4
 	}
 	pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	sum := pair.Elem(0) + pair.Elem(1)
 	for ; n > 0; n-- {
 		sum += x[ix] * y[iy]
 		ix += incX
@@ -82,26 +82,26 @@ func dotIncHardwareSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) (float32,
 }
 
 func ddotIncHardwareSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) (float64, bool) {
-	if simd.VectorBitSize() < 256 {
+	if simd.VectorBits() < 256 {
 		return 0, false
 	}
 	var acc, acc1 archsimd.Float64x4
 	for n >= 8 {
-		acc = gatherStrided4(x, ix, incX).ConvertToFloat64().Mul(gatherStrided4(y, iy, incY).ConvertToFloat64()).Add(acc)
-		acc1 = gatherStrided4(x, ix+4*incX, incX).ConvertToFloat64().Mul(gatherStrided4(y, iy+4*incY, incY).ConvertToFloat64()).Add(acc1)
+		acc = gatherStrided4(x, ix, incX).Enlarge().ConvertToFloat64().Mul(gatherStrided4(y, iy, incY).Enlarge().ConvertToFloat64()).Add(acc)
+		acc1 = gatherStrided4(x, ix+4*incX, incX).Enlarge().ConvertToFloat64().Mul(gatherStrided4(y, iy+4*incY, incY).Enlarge().ConvertToFloat64()).Add(acc1)
 		ix += 8 * incX
 		iy += 8 * incY
 		n -= 8
 	}
 	acc = acc.Add(acc1)
 	if n >= 4 {
-		acc = gatherStrided4(x, ix, incX).ConvertToFloat64().Mul(gatherStrided4(y, iy, incY).ConvertToFloat64()).Add(acc)
+		acc = gatherStrided4(x, ix, incX).Enlarge().ConvertToFloat64().Mul(gatherStrided4(y, iy, incY).Enlarge().ConvertToFloat64()).Add(acc)
 		ix += 4 * incX
 		iy += 4 * incY
 		n -= 4
 	}
-	pair := acc.GetLo().Add(acc.GetHi())
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	pair := acc.Lo().Add(acc.Hi())
+	sum := pair.Elem(0) + pair.Elem(1)
 	for ; n > 0; n-- {
 		sum += float64(x[ix]) * float64(y[iy])
 		ix += incX
@@ -128,7 +128,7 @@ func dotIncPositiveHardwareSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) (
 }
 
 func ddotIncPositiveHardwareSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) (float64, bool) {
-	if simd.VectorBitSize() < 256 || !positiveStrideSIMD(len(x), ix, n, incX) || !positiveStrideSIMD(len(y), iy, n, incY) {
+	if simd.VectorBits() < 256 || !positiveStrideSIMD(len(x), ix, n, incX) || !positiveStrideSIMD(len(y), iy, n, incY) {
 		return 0, false
 	}
 	return ddotIncPositiveSIMD(x, y, n, incX, incY, ix, iy), true

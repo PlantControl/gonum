@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f32
 
@@ -76,7 +76,7 @@ func dotIncPositiveSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float32 {
 		i += 4
 	}
 	pair := acc.Add(acc.ConcatPermuteScalars(2, 3, 0, 1, acc))
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	sum := pair.Elem(0) + pair.Elem(1)
 	for ; i < n; i++ {
 		sum += (*(*float32)(unsafe.Add(xp, i*incX))) * (*(*float32)(unsafe.Add(yp, i*incY)))
 	}
@@ -92,16 +92,16 @@ func ddotIncPositiveSIMD(x, y []float32, n, incX, incY, ix, iy uintptr) float64 
 	i := uintptr(0)
 	for ; i+8 <= n; i += 8 {
 		xb, yb := unsafe.Add(xp, i*incX), unsafe.Add(yp, i*incY)
-		acc = gatherStridedPointer4(xb, incX).ConvertToFloat64().Mul(gatherStridedPointer4(yb, incY).ConvertToFloat64()).Add(acc)
-		acc1 = gatherStridedPointer4(unsafe.Add(xb, 4*incX), incX).ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yb, 4*incY), incY).ConvertToFloat64()).Add(acc1)
+		acc = gatherStridedPointer4(xb, incX).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(yb, incY).Enlarge().ConvertToFloat64()).Add(acc)
+		acc1 = gatherStridedPointer4(unsafe.Add(xb, 4*incX), incX).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yb, 4*incY), incY).Enlarge().ConvertToFloat64()).Add(acc1)
 	}
 	acc = acc.Add(acc1)
 	if i+4 <= n {
-		acc = gatherStridedPointer4(unsafe.Add(xp, i*incX), incX).ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yp, i*incY), incY).ConvertToFloat64()).Add(acc)
+		acc = gatherStridedPointer4(unsafe.Add(xp, i*incX), incX).Enlarge().ConvertToFloat64().Mul(gatherStridedPointer4(unsafe.Add(yp, i*incY), incY).Enlarge().ConvertToFloat64()).Add(acc)
 		i += 4
 	}
-	pair := acc.GetLo().Add(acc.GetHi())
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	pair := acc.Lo().Add(acc.Hi())
+	sum := pair.Elem(0) + pair.Elem(1)
 	for ; i < n; i++ {
 		sum += float64(*(*float32)(unsafe.Add(xp, i*incX))) * float64(*(*float32)(unsafe.Add(yp, i*incY)))
 	}

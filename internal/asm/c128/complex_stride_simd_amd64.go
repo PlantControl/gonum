@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -83,7 +83,7 @@ func complexDotIncCheckedSIMD(x, y []complex128, n, incX, incY, ix, iy uintptr, 
 		ix += incX
 		iy += incY
 	}
-	sum := complex(sum0.GetElem(0), sum0.GetElem(1))
+	sum := complex(sum0.Elem(0), sum0.Elem(1))
 	if math.Float64bits(real(sum))&0x7ff0000000000000 != 0x7ff0000000000000 && math.Float64bits(imag(sum))&0x7ff0000000000000 != 0x7ff0000000000000 {
 		return sum
 	}

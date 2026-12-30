@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package f64
 
@@ -1022,7 +1022,7 @@ func scalIncToOriginalSIMD(dst []float64, incDst uintptr, alpha float64, x []flo
 func sumPortableEntrySIMD(x []float64) float64 {
 	if scalarStridesSIMD && !simd.Emulated() && len(x) < 128 {
 		var result float64
-		if len(x) >= 32 && simd.VectorBitSize() >= 256 {
+		if len(x) >= 32 && simd.VectorBits() >= 256 {
 			result = sumMediumHardwareSIMD(x)
 		} else {
 			result = sumShortHardwareSIMD(x)

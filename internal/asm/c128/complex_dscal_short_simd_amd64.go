@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -33,7 +33,7 @@ func complexDscalShortSIMD(alpha float64, x []complex128) {
 	}
 	if n != 0 {
 		xv := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(p, offset)))
-		xv.Mul(a.GetLo()).StoreArray((*[2]float64)(unsafe.Add(p, offset)))
+		xv.Mul(a.Lo()).StoreArray((*[2]float64)(unsafe.Add(p, offset)))
 	}
 }
 
@@ -64,7 +64,7 @@ func complexAxpyShortSIMD(dst, x, y []complex128, alpha complex128) {
 	if n != 0 {
 		xv := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(xp, offset)))
 		yv := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(yp, offset)))
-		xv.Mul(ar.GetLo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo())).Add(yv).StoreArray((*[2]float64)(unsafe.Add(dp, offset)))
+		xv.Mul(ar.Lo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo())).Add(yv).StoreArray((*[2]float64)(unsafe.Add(dp, offset)))
 	}
 }
 
@@ -87,6 +87,6 @@ func complexScalShortSIMD(alpha complex128, x []complex128) {
 	}
 	if n != 0 {
 		xv := archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(p, offset)))
-		xv.Mul(ar.GetLo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.GetLo())).StoreArray((*[2]float64)(unsafe.Add(p, offset)))
+		xv.Mul(ar.Lo()).AddOddSubEven(xv.ConcatPermuteScalars(1, 2, xv).Mul(ai.Lo())).StoreArray((*[2]float64)(unsafe.Add(p, offset)))
 	}
 }

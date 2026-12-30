@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -24,10 +24,10 @@ func sumMediumHardwareSIMD(x []float64) float64 {
 		a = archsimd.LoadFloat64x4Array((*[4]float64)(x[:4])).Add(a)
 		x = x[4:]
 	}
-	pair := a.GetLo().Add(a.GetHi())
+	pair := a.Lo().Add(a.Hi())
 	// No wide values remain live; scalar reduction and tails may use SSE.
 	archsimd.ClearAVXUpperBits()
-	sum := pair.GetElem(0) + pair.GetElem(1)
+	sum := pair.Elem(0) + pair.Elem(1)
 	for _, v := range x {
 		sum += v
 	}

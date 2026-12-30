@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package f64
 
@@ -26,7 +26,7 @@ func TestSIMDStridedDotOverflow(t *testing.T) {
 			x[first+i*inc], y[first+i*inc] = v, 1
 		}
 		want := dotIncPortableSIMD(x, y, uintptr(len(values)), uintptr(inc), uintptr(inc), uintptr(first), uintptr(first))
-		if simd.VectorBitSize() == 512 && want != 0 {
+		if simd.VectorBits() == 512 && want != 0 {
 			t.Fatalf("expected finite zero from original grouping, got %g", want)
 		}
 		got := DotIncSIMD(x, y, uintptr(len(values)), uintptr(inc), uintptr(inc), uintptr(first), uintptr(first))

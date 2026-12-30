@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -41,7 +41,7 @@ func l1MultiOldEntryOracle(x []float64) float64 {
 		}
 		xp = unsafe.Add(xp, 16)
 	}
-	sum := a.GetElem(0) + a.GetElem(1)
+	sum := a.Elem(0) + a.Elem(1)
 	if n > 0 {
 		sum += math.Abs(*(*float64)(xp))
 	}

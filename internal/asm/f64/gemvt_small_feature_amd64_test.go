@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -13,7 +13,7 @@ import (
 )
 
 func TestGemvTSmallFeaturesAndSpans(t *testing.T) {
-	enabled := !simd.Emulated() && simd.VectorBitSize() >= 256 && archsimd.X86.AVX2()
+	enabled := !simd.Emulated() && simd.VectorBits() >= 256 && archsimd.X86.AVX2()
 	for n := uintptr(4); n <= 16; n++ {
 		a, x, y := make([]float64, n), []float64{1}, make([]float64, n)
 		if got := gemvTSmallHardwareSIMD(1, n, 1, a, ^uintptr(0), x, 0, y); got != enabled {

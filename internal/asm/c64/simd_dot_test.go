@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package c64
 
@@ -68,7 +68,7 @@ func TestSIMDComplexStridedDotOverflowCancellation(t *testing.T) {
 // These finite inputs overflow both the new native grouping and a sequential
 // retry. The established portable grouping cancels the large terms first.
 func TestSIMDComplexPortableGroupingRecovery(t *testing.T) {
-	if simd.Emulated() || simd.VectorBitSize() != 512 {
+	if simd.Emulated() || simd.VectorBits() != 512 {
 		t.Skip("512-bit grouping regression")
 	}
 	m := float32(0.75 * math.MaxFloat32)

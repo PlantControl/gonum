@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build amd64 && go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package c128
 
@@ -26,7 +26,7 @@ func DotcIncSIMD(x, y []complex128, n, incX, incY, ix, iy uintptr) complex128 {
 	}
 	if complexStrideInBoundsSIMD(len(x), n, incX, ix) && complexStrideInBoundsSIMD(len(y), n, incY, iy) {
 		var sum complex128
-		if simd.VectorBitSize() >= 256 {
+		if simd.VectorBits() >= 256 {
 			sum = complexDotIncPairSIMD(unsafe.Pointer(&x[ix]), unsafe.Pointer(&y[iy]), n, incX*16, incY*16, true)
 		} else {
 			sum = complexDotIncUncheckedSIMD(unsafe.Pointer(&x[ix]), unsafe.Pointer(&y[iy]), n, incX*16, incY*16, true)
@@ -51,7 +51,7 @@ func DotuIncSIMD(x, y []complex128, n, incX, incY, ix, iy uintptr) complex128 {
 	}
 	if complexStrideInBoundsSIMD(len(x), n, incX, ix) && complexStrideInBoundsSIMD(len(y), n, incY, iy) {
 		var sum complex128
-		if simd.VectorBitSize() >= 256 {
+		if simd.VectorBits() >= 256 {
 			sum = complexDotIncPairSIMD(unsafe.Pointer(&x[ix]), unsafe.Pointer(&y[iy]), n, incX*16, incY*16, false)
 		} else {
 			sum = complexDotIncUncheckedSIMD(unsafe.Pointer(&x[ix]), unsafe.Pointer(&y[iy]), n, incX*16, incY*16, false)

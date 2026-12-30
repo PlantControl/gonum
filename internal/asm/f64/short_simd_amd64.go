@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -41,7 +41,7 @@ func dotShortHardwareSIMD(x, y []float64) float64 {
 		c = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(xp, 32))).Mul(archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(yp, 32)))).Add(c)
 	}
 	a = a.Add(b).Add(c.Add(d))
-	result := a.GetElem(0) + a.GetElem(1)
+	result := a.Elem(0) + a.Elem(1)
 	if n&1 != 0 {
 		result += *(*float64)(unsafe.Add(xp, (n-1)*8)) * *(*float64)(unsafe.Add(yp, (n-1)*8))
 	}
@@ -73,7 +73,7 @@ func sumShortHardwareSIMD(x []float64) float64 {
 		c = archsimd.LoadFloat64x2Array((*[2]float64)(unsafe.Add(xp, 32))).Add(c)
 	}
 	a = a.Add(b).Add(c.Add(d))
-	result := a.GetElem(0) + a.GetElem(1)
+	result := a.Elem(0) + a.Elem(1)
 	if n&1 != 0 {
 		result += *(*float64)(unsafe.Add(xp, (n-1)*8))
 	}

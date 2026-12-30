@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
 
 package f32
 
@@ -453,7 +453,7 @@ func reduceF64(value simd.Float64s) float64 {
 }
 
 func GerSIMD(m, n uintptr, alpha float32, x []float32, incX uintptr, y []float32, incY uintptr, a []float32, lda uintptr) {
-	if hardwareStridedSIMD && !simd.Emulated() && simd.VectorBitSize() >= 256 && n == 8 && m != 0 && lda >= n && simdMatrixDisjoint(a, x) && simdMatrixDisjoint(a, y) && supportsAVX2SIMD() {
+	if hardwareStridedSIMD && !simd.Emulated() && simd.VectorBits() >= 256 && n == 8 && m != 0 && lda >= n && simdMatrixDisjoint(a, x) && simdMatrixDisjoint(a, y) && supportsAVX2SIMD() {
 		var ix, iy uintptr
 		if int(incX) < 0 {
 			ix = uintptr(-int(m-1) * int(incX))

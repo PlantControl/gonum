@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.27 && goexperiment.simd && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simd && !safe && !noasm && !gccgo
 
 package f64
 
@@ -16,7 +16,7 @@ import (
 // Four independent row dots reuse both complete x vectors. The checked
 // public path handles other dimensions, aliases and descending strides.
 func gemvNShortHardwareSIMD(m uintptr, alpha float64, a []float64, lda uintptr, x []float64, beta float64, y []float64) (uintptr, bool) {
-	if m < 4 || len(x) < 8 || uintptr(len(y)) < m || len(a) < 8 || lda < 8 || !simdPositiveSpan(len(a)-7, m, lda, 0) || simd.Emulated() || simd.VectorBitSize() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
+	if m < 4 || len(x) < 8 || uintptr(len(y)) < m || len(a) < 8 || lda < 8 || !simdPositiveSpan(len(a)-7, m, lda, 0) || simd.Emulated() || simd.VectorBits() < 256 || !archsimd.X86.AVX2() || !simdMatrixDisjoint(y, x) || !simdMatrixDisjoint(y, a) {
 		return 0, false
 	}
 	xv0 := archsimd.LoadFloat64x4Array((*[4]float64)(x[:4]))
@@ -41,7 +41,7 @@ func gemvNShortHardwareSIMD(m uintptr, alpha float64, a []float64, lda uintptr, 
 		h01 := d0.ConcatAddPairsGrouped(d1)
 		h23 := d2.ConcatAddPairsGrouped(d3)
 		var values archsimd.Float64x4
-		values = values.SetLo(h01.GetLo().Add(h01.GetHi())).SetHi(h23.GetLo().Add(h23.GetHi())).Mul(av)
+		values = values.SetLo(h01.Lo().Add(h01.Hi())).SetHi(h23.Lo().Add(h23.Hi())).Mul(av)
 		if !betaZero {
 			values = values.Add(archsimd.LoadFloat64x4Array((*[4]float64)(unsafe.Add(yp, row*8))).Mul(bv))
 		}
