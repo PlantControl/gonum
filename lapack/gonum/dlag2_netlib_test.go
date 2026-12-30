@@ -29,9 +29,7 @@ func TestDlag2NetlibDifferential(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gs1, gs2, gwr1, gwr2, gwi := Implementation{}.Dlag2(tc.a[:], 2, tc.b[:], 2)
-			na := []float64{tc.a[0], tc.a[2], tc.a[1], tc.a[3]}
-			nb := []float64{tc.b[0], tc.b[2], tc.b[1], tc.b[3]}
-			ns1, ns2, nwr1, nwr2, nwi := netlib.Dlag2(na, 2, nb, 2, math.Ldexp(1, -1022))
+			ns1, ns2, nwr1, nwr2, nwi := netlib.Dlag2(tc.a[:], tc.b[:], math.Ldexp(1, -1022))
 			got := [2][3]float64{{gwr1, gwi, gs1}, {gwr2, -gwi, gs2}}
 			want := [2][3]float64{{nwr1, nwi, ns1}, {nwr2, -nwi, ns2}}
 			for i := range got {
