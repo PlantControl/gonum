@@ -25,6 +25,13 @@ type sgemmPackBuffer struct {
 	triangle []float32 // used by strianglePacked
 }
 
+// sgemmUsePacked reports whether a product is large enough to repay the packing.
+// It is separate from sgemmPacked so that small products avoid a call.
+func sgemmUsePacked(m, n, k int) bool {
+	return m*n*k >= gemmPackedMinWork && gemm.Float32.MR != 0 &&
+		m >= gemmPackedMinRows && n >= gemm.Float32.Lanes && k >= gemmPackedMinDepth
+}
+
 // sgemmPacked computes C += alpha * op(A) * op(B) with the kernels of package
 // gemm, and reports whether it did. It copies A and B in blocks that fit in the
 // cache, so that the kernels read contiguous memory.
@@ -33,7 +40,7 @@ type sgemmPackBuffer struct {
 // multiplied by a zero alpha*A[i,l], even when they are infinite or NaN.
 func sgemmPacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32, workers int) bool {
 	shape := gemm.Float32
-	if shape.MR == 0 || m < gemmPackedMinRows || n < shape.Lanes || k < gemmPackedMinDepth || m*n*k < gemmPackedMinWork {
+	if !sgemmUsePacked(m, n, k) {
 		return false
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)

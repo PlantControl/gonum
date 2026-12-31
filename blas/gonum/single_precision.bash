@@ -230,6 +230,7 @@ cat dgemm.go \
 | gofmt -r 'dgemmSerialSIMD -> sgemmSerialSIMD' \
 | gofmt -r 'dgemmSerialUnpacked -> sgemmSerialUnpacked' \
 | gofmt -r 'dgemmPacked -> sgemmPacked' \
+| gofmt -r 'dgemmUsePacked -> sgemmUsePacked' \
 | gofmt -r 'dgemmSerialNotNot -> sgemmSerialNotNot' \
 | gofmt -r 'dgemmSerialTransNot -> sgemmSerialTransNot' \
 | gofmt -r 'dgemmSerialNotTrans -> sgemmSerialNotTrans' \
