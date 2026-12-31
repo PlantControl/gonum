@@ -25,8 +25,9 @@ type dgemmPackBuffer struct {
 
 // dgemmUsePacked reports whether a product is large enough to repay the packing.
 // It is separate from dgemmPacked so that small products avoid a call.
-func dgemmUsePacked(m, n, k int) bool {
+func dgemmUsePacked(aTrans, bTrans bool, m, n, k int) bool {
 	return m*n*k >= gemmPackedMinWork && gemm.Float64.MR != 0 &&
+		(aTrans || bTrans || m*n*k >= gemmPackedMinPlain) &&
 		m >= gemmPackedMinRows && n >= gemm.Float64.Lanes && k >= gemmPackedMinDepth
 }
 
@@ -38,7 +39,7 @@ func dgemmUsePacked(m, n, k int) bool {
 // multiplied by a zero alpha*A[i,l], even when they are infinite or NaN.
 func dgemmPacked(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []float64, ldb int, c []float64, ldc int, alpha float64, workers int) bool {
 	shape := gemm.Float64
-	if !dgemmUsePacked(m, n, k) {
+	if !dgemmUsePacked(aTrans, bTrans, m, n, k) {
 		return false
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)

@@ -63,7 +63,7 @@ func checkPacked[T packedFloat](t *testing.T, shape *gemm.Shape, tol float64, na
 	*shape = saved
 	var largest float64
 	for _, v := range want {
-		if x := math.Abs(float64(v)); !math.IsInf(x, 0) {
+		if x := math.Abs(float64(v)); x <= math.MaxFloat64 {
 			largest = max(largest, x)
 		}
 	}
