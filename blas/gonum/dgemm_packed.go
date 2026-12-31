@@ -36,11 +36,18 @@ func dgemmUsePacked(aTrans, bTrans bool, m, n, k int) bool {
 // cache, so that the kernels read contiguous memory.
 //
 // Like the reference loops, dgemmPacked ignores the elements of B that are
-// multiplied by a zero alpha*A[i,l], even when they are infinite or NaN.
+// multiplied by a zero alpha*A[i,l], even when they are infinite or NaN. It does
+// not compute products with a mostly zero A for which the reference loops, which
+// skip the zeros, are faster.
 func dgemmPacked(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []float64, ldb int, c []float64, ldc int, alpha float64, workers int) bool {
 	shape := gemm.Float64
 	if !dgemmUsePacked(aTrans, bTrans, m, n, k) {
 		return false
+	}
+	if !bTrans && m*n*k >= gemmPackedMinSparse {
+		if aTrans && dgemmSparse(k, m, a, lda) || !aTrans && dgemmSparse(m, k, a, lda) {
+			return false
+		}
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)
 	if workers > 1 && m < 2*workers*shape.MR && n > m {
@@ -86,6 +93,32 @@ func dgemmPacked(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []flo
 		}
 	}
 	dgemmPackPool.Put(buf)
+	return true
+}
+
+// dgemmSparse estimates from a few rows whether less than one in
+// gemmPackedSparsity elements of the m×n matrix A is not zero. It reads little
+// more than one row of a matrix without zeros.
+func dgemmSparse(m, n int, a []float64, lda int) bool {
+	rows := min(m, 16)
+	limit := rows * n / gemmPackedSparsity
+	var count int
+	for r := range rows {
+		i := (2*r + 1) * m / (2 * rows)
+		row := a[i*lda : i*lda+n]
+		for len(row) > 0 {
+			part := row[:min(len(row), 32)]
+			row = row[len(part):]
+			for _, v := range part {
+				if v != 0 {
+					count++
+				}
+			}
+			if count > limit {
+				return false
+			}
+		}
+	}
 	return true
 }
 

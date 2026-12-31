@@ -154,7 +154,7 @@ func dtrsmPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n
 	if (ul == blas.Upper) != noTrans {
 		return false
 	}
-	if gemm.Float64.MR != 0 && n > 1 && n <= gemmPackedTriangle && m >= 2*gemm.Float64.Lanes && dtriangleRegular(ul, d, n, a, lda) {
+	if gemm.Float64.MR != 0 && n > 1 && n <= gemmPackedTriangle && m >= max(8, 2*gemm.Float64.Lanes) && dtriangleRegular(ul, d, n, a, lda) {
 		dtrsmRightTransposed(ul, tA, d, m, n, alpha, a, lda, b, ldb)
 		return true
 	}
