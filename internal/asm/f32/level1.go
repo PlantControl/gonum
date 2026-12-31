@@ -16,21 +16,6 @@ func SasumUnitary(x []float32) (sum float32) {
 	return sum
 }
 
-// SwapUnitary exchanges corresponding elements of x and y.
-func SwapUnitary(x, y []float32) {
-	for i, v := range x {
-		x[i], y[i] = y[i], v
-	}
-}
-
-// RotUnitary applies a plane rotation to x and y.
-func RotUnitary(x, y []float32, c, s float32) {
-	for i, vx := range x {
-		vy := y[i]
-		x[i], y[i] = c*vx+s*vy, c*vy-s*vx
-	}
-}
-
 // RotmUnitaryRescaling applies a full modified plane rotation to x and y.
 func RotmUnitaryRescaling(x, y []float32, h11, h12, h21, h22 float32) {
 	for i, vx := range x {

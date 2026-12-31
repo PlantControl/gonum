@@ -20,7 +20,7 @@ var beyondSSE2 = regexp.MustCompile(`^(ADDSUBP[SD]|HADDP[SD]|HSUBP[SD]|MOVDDUP|M
 	`V[A-Z]\w*)$`) // AVX and later
 
 // TestAMD64BaselineInstructions checks that the assembly kernels in GOAMD64=v1
-// builds use instructions newer than SSE2 only after testing hasSSE3.
+// builds use instructions newer than SSE2 only after testing the CPU.
 func TestAMD64BaselineInstructions(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and disassembles the kernels")
@@ -46,7 +46,8 @@ func TestAMD64BaselineInstructions(t *testing.T) {
 		kernels := 0
 		for _, line := range strings.Split(string(out), "\n") {
 			if strings.HasPrefix(line, "TEXT ") {
-				guarded = false
+				// Go code calls these only after testing useAVX.
+				guarded = strings.Contains(line, ".rotAVX") || strings.Contains(line, ".swapAVX")
 				if strings.Contains(line, "_amd64.s") {
 					kernels++
 				}
