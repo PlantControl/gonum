@@ -8,7 +8,7 @@ package gonum
 const (
 	// gemmPackedMinPlain is gemmPackedMinWork for products without transposed
 	// matrices, which have fast unpacked loops too.
-	gemmPackedMinPlain = 1 << 13
+	gemmPackedMinPlain = 5 << 10
 	// gemmPackedWorkerWork is the smallest number of multiplications for which
 	// it pays to start another goroutine.
 	gemmPackedWorkerWork = 1 << 18
