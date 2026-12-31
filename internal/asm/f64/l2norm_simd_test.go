@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && !amd64 && !safe && !noasm && !gccgo
 
 package f64_test
 

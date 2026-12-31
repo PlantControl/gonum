@@ -24,7 +24,7 @@ Do not assume that `GOEXPERIMENT=simd`, package paths, method names, build tags,
 
 ## Find the real kernel
 
-Trace the public BLAS operation into `internal/asm` and identify every important downstream caller before optimizing. Gonum's AMD64 assembly is useful algorithmic evidence, but ARM64 intrinsics need their own generated-code and benchmark validation.
+Trace the public BLAS operation into `internal/asm` and identify every important downstream caller before optimizing. The AMD64 kernels are useful algorithmic evidence, but ARM64 intrinsics need their own generated-code and benchmark validation.
 
 Check whether the routine is source-generated across precisions. Add generator rewrites for new helper names, regenerate, and inspect the diff; do not let a double-precision dispatch accidentally survive in generated single-precision code.
 

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build linux && amd64 && !safe && !noasm && !gccgo
+//go:build linux && go1.28 && goexperiment.simdstable && amd64 && !safe && !noasm && !gccgo
 
 package c128
 
@@ -89,7 +89,7 @@ func TestAxpyAlignmentProtectedEnds(t *testing.T) {
 							wantDst = wantY
 						}
 						steps := [3]int{step, step, step}
-						axpyAlignmentOracle(0.5-0.25i, wantX, wantY, wantDst, n, steps, starts)
+						axpyAlignmentOracle(0.5-0.25i, wantX, wantY, wantDst, n, steps, starts, 1)
 						axpyAlignmentCall(op, 0.5-0.25i, x, y, dst, n, steps, starts)
 						for i := range x {
 							if x[i] != wantX[i] || y[i] != wantY[i] || dst[i] != wantDst[i] {

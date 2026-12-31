@@ -5,7 +5,8 @@ PlantControl fork of Gonum. Module `plantcontrol.org/v1/gonum`. Everything after
 ## Scope
 
 - Focus on `blas/` and `lapack/`. Add LAPACK routines when a consumer needs them.
-- SIMD work (ARM64 and AMD64) lives on `simd`; `main` stays portable until Go SIMD is GA. SIMD needs Go 1.28+. Production kernels use the stable `simd` API (`goexperiment.simdstable`, on by default). The AMD64 comparison candidates in `internal/asm` need `GOEXPERIMENT=simd`, so test with and without it.
+- SIMD work (ARM64 and AMD64) lives on `simd`; `main` stays portable until Go SIMD is GA. SIMD needs Go 1.28+. Production kernels use the stable `simd` API (`goexperiment.simdstable`, on by default). On AMD64 the level 1 and 2 kernels in `internal/asm/{f32,f64,c64,c128}` are Go SIMD; only the GEMM kernels in `internal/asm/gemm` are assembly. With older Go releases AMD64 runs the Go loops.
+- In AMD64 kernels, do not mix scalar float operations with 256-bit vectors: Go emits legacy SSE for them, which can cost 100 ns. The comment in `internal/asm/f64/vector_amd64.go` gives the rules.
 - Branch for SIMD changes from `simd` and open PRs against it. Merge `main` into `simd` regularly.
 - Other packages get maintenance only. Don't port upstream churn unless asked.
 - Never offer or open PRs to upstream gonum/gonum. Upstream rejects AI-generated code.
