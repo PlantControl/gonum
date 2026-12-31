@@ -30,6 +30,42 @@ func trsmDiv[T complex64 | complex128](x, y T) T {
 	return T(complex(trsmDot(a, c, b, e).quo(den), trsmDot(b, c, -a, e).quo(den)))
 }
 
+// trsmDivRow divides the elements of x by y, or by its conjugate.
+func trsmDivRow[T complex64 | complex128](x []T, y T, conj bool) {
+	if conj {
+		y = T(complex(real(complex128(y)), -imag(complex128(y))))
+	}
+	c, e := real(complex128(y)), imag(complex128(y))
+	span := uint64(340)
+	if _, single := any(y).(complex64); single {
+		span = 126
+	}
+	if y == 0 || !trsmInRange(c, span) || !trsmInRange(e, span) {
+		for i, v := range x {
+			x[i] = trsmDiv(v, y)
+		}
+		return
+	}
+	// Do Smith's division as Go does, with the common part done once.
+	swap := math.Abs(c) < math.Abs(e)
+	if swap {
+		c, e = e, c
+	}
+	ratio := e / c
+	den := c + ratio*e
+	for i, v := range x {
+		a, b := real(complex128(v)), imag(complex128(v))
+		switch {
+		case !trsmInRange(a, span) || !trsmInRange(b, span):
+			x[i] = trsmDiv(v, y)
+		case swap:
+			x[i] = T(complex((a*ratio+b)/den, (b*ratio-a)/den))
+		default:
+			x[i] = T(complex((a+b*ratio)/den, (b-a*ratio)/den))
+		}
+	}
+}
+
 func trsmInRange(x float64, span uint64) bool {
 	e := math.Float64bits(x) >> 52 & 0x7ff
 	return e-(1023-span) < 2*span || x == 0

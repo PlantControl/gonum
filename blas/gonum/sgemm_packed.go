@@ -23,6 +23,7 @@ type sgemmPackBuffer struct {
 	tile []float32
 
 	triangle []float32 // used by strianglePacked
+	complexA cgemmLeft // used by zgemmPacked
 }
 
 // sgemmUsePacked reports whether a product is large enough to repay the packing.
@@ -164,6 +165,9 @@ type sgemmSlab struct {
 	packed         []float32
 	shape          gemm.Shape
 
+	// complexA replaces a and alpha if it is not nil.
+	complexA *cgemmLeft
+
 	// bFinite caches whether b has only finite elements: 0 if unknown, 1 if
 	// so and 2 if not. Workers access it atomically.
 	bFinite int32
@@ -205,17 +209,21 @@ func sgemmSlabParallel(s sgemmSlab, rows, workers int) {
 // rows updates rows i to i+m of C.
 func (s *sgemmSlab) rows(i, m int, buf *sgemmPackBuffer) {
 	mr, nr := s.shape.MR, s.shape.NR()
-	aSub := s.a
-	if s.aTrans {
-		aSub = aSub[i:]
-	} else {
-		aSub = aSub[i*s.lda:]
-	}
 	c := s.c[i*s.ldc:]
 	buf.a = growFloat32(buf.a, s.k*roundUp(m, mr))
-	if sgemmPackA(buf.a, s.aTrans, m, s.k, aSub, s.lda, s.alpha, mr) && !s.finite() {
-		sgemmSerialUnpacked(s.aTrans, s.bTrans, m, s.n, s.k, aSub, s.lda, s.b, s.ldb, c, s.ldc, s.alpha)
-		return
+	if s.complexA != nil {
+		s.complexA.pack(buf.a, i, m, s.k/2, mr)
+	} else {
+		aSub := s.a
+		if s.aTrans {
+			aSub = aSub[i:]
+		} else {
+			aSub = aSub[i*s.lda:]
+		}
+		if sgemmPackA(buf.a, s.aTrans, m, s.k, aSub, s.lda, s.alpha, mr) && !s.finite() {
+			sgemmSerialUnpacked(s.aTrans, s.bTrans, m, s.n, s.k, aSub, s.lda, s.b, s.ldb, c, s.ldc, s.alpha)
+			return
+		}
 	}
 	buf.tile = growFloat32(buf.tile, mr*nr)
 	for j := 0; j < s.n; j += nr {

@@ -98,165 +98,111 @@ func (Implementation) Zgemm(tA, tB blas.Transpose, m, n, k int, alpha complex128
 		return
 	}
 
-	switch tA {
-	case blas.NoTrans:
-		switch tB {
-		case blas.NoTrans:
-			// Form  C = alpha * A * B + beta * C.
-			for i := 0; i < m; i++ {
-				switch {
-				case beta == 0:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] = 0
-					}
-				case beta != 1:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] *= beta
-					}
-				}
-				for l := 0; l < k; l++ {
-					tmp := alpha * a[i*lda+l]
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] += tmp * b[l*ldb+j]
-					}
-				}
-			}
-		case blas.Trans:
-			// Form  C = alpha * A * Bᵀ + beta * C.
-			for i := 0; i < m; i++ {
-				switch {
-				case beta == 0:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] = 0
-					}
-				case beta != 1:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] *= beta
-					}
-				}
-				for l := 0; l < k; l++ {
-					tmp := alpha * a[i*lda+l]
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] += tmp * b[j*ldb+l]
-					}
-				}
-			}
-		case blas.ConjTrans:
-			// Form  C = alpha * A * Bᴴ + beta * C.
-			for i := 0; i < m; i++ {
-				switch {
-				case beta == 0:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] = 0
-					}
-				case beta != 1:
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] *= beta
-					}
-				}
-				for l := 0; l < k; l++ {
-					tmp := alpha * a[i*lda+l]
-					for j := 0; j < n; j++ {
-						c[i*ldc+j] += tmp * cmplx.Conj(b[j*ldb+l])
-					}
-				}
+	if beta != 1 {
+		for i := range m {
+			ci := c[i*ldc : i*ldc+n]
+			if beta == 0 {
+				clear(ci)
+			} else {
+				c128.ScalUnitary(beta, ci)
 			}
 		}
-	case blas.Trans:
-		switch tB {
-		case blas.NoTrans:
-			// Form  C = alpha * Aᵀ * B + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += a[l*lda+i] * b[l*ldb+j]
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
+	}
+	if zgemmPacked(tA, tB, m, n, k, alpha, a, lda, b, ldb, c, ldc) {
+		return
+	}
+
+	// Form  C += alpha * op(A) * op(B).
+	if tB == blas.NoTrans && n >= 4 {
+		for i := range m {
+			ci := c[i*ldc : i*ldc+n]
+			for l := range k {
+				var v complex128
+				switch tA {
+				case blas.NoTrans:
+					v = a[i*lda+l]
+				case blas.Trans:
+					v = a[l*lda+i]
+				default:
+					v = cmplx.Conj(a[l*lda+i])
 				}
-			}
-		case blas.Trans:
-			// Form  C = alpha * Aᵀ * Bᵀ + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += a[l*lda+i] * b[j*ldb+l]
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
-				}
-			}
-		case blas.ConjTrans:
-			// Form  C = alpha * Aᵀ * Bᴴ + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += a[l*lda+i] * cmplx.Conj(b[j*ldb+l])
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
-				}
+				c128.AxpyUnitary(alpha*v, b[l*ldb:l*ldb+n], ci)
 			}
 		}
-	case blas.ConjTrans:
-		switch tB {
-		case blas.NoTrans:
-			// Form  C = alpha * Aᴴ * B + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += cmplx.Conj(a[l*lda+i]) * b[l*ldb+j]
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
+		return
+	}
+	if tB == blas.NoTrans || k < 8 {
+		zgemmSmall(tA, tB, m, n, k, alpha, a, lda, b, ldb, c, ldc)
+		return
+	}
+	for i := range m {
+		ci := c[i*ldc : i*ldc+n]
+		for j := range ci {
+			bj := b[j*ldb : j*ldb+k]
+			var sum complex128
+			switch {
+			case tA == blas.NoTrans && tB == blas.Trans:
+				sum = c128.DotuUnitary(bj, a[i*lda:i*lda+k])
+			case tA == blas.NoTrans:
+				sum = c128.DotcUnitary(bj, a[i*lda:i*lda+k])
+			case tA == tB:
+				sum = c128.DotuInc(bj, a, uintptr(k), 1, uintptr(lda), 0, uintptr(i))
+				if tA == blas.ConjTrans {
+					sum = cmplx.Conj(sum)
+				}
+			case tB == blas.ConjTrans:
+				sum = c128.DotcInc(bj, a, uintptr(k), 1, uintptr(lda), 0, uintptr(i))
+			default:
+				sum = c128.DotcInc(a, bj, uintptr(k), uintptr(lda), 1, uintptr(i), 0)
+			}
+			ci[j] += alpha * sum
+		}
+	}
+}
+
+// zgemmSmall computes C += alpha * op(A) * op(B) for few columns or few terms.
+func zgemmSmall(tA, tB blas.Transpose, m, n, k int, alpha complex128, a []complex128, lda int, b []complex128, ldb int, c []complex128, ldc int) {
+	rowA, stepA := lda, 1
+	if tA != blas.NoTrans {
+		rowA, stepA = 1, lda
+	}
+	colB, stepB := 1, ldb
+	if tB != blas.NoTrans {
+		colB, stepB = ldb, 1
+	}
+	conjA, conjB := tA == blas.ConjTrans, tB == blas.ConjTrans
+	for i := range m {
+		ci := c[i*ldc : i*ldc+n]
+		for j := range ci {
+			ia, ib := i*rowA, j*colB
+			var sum complex128
+			switch {
+			case !conjA && !conjB:
+				for range k {
+					sum += a[ia] * b[ib]
+					ia += stepA
+					ib += stepB
+				}
+			case !conjA:
+				for range k {
+					sum += a[ia] * cmplx.Conj(b[ib])
+					ia += stepA
+					ib += stepB
+				}
+			case !conjB:
+				for range k {
+					sum += cmplx.Conj(a[ia]) * b[ib]
+					ia += stepA
+					ib += stepB
+				}
+			default:
+				for range k {
+					sum += cmplx.Conj(a[ia]) * cmplx.Conj(b[ib])
+					ia += stepA
+					ib += stepB
 				}
 			}
-		case blas.Trans:
-			// Form  C = alpha * Aᴴ * Bᵀ + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += cmplx.Conj(a[l*lda+i]) * b[j*ldb+l]
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
-				}
-			}
-		case blas.ConjTrans:
-			// Form  C = alpha * Aᴴ * Bᴴ + beta * C.
-			for i := 0; i < m; i++ {
-				for j := 0; j < n; j++ {
-					var tmp complex128
-					for l := 0; l < k; l++ {
-						tmp += cmplx.Conj(a[l*lda+i]) * cmplx.Conj(b[j*ldb+l])
-					}
-					if beta == 0 {
-						c[i*ldc+j] = alpha * tmp
-					} else {
-						c[i*ldc+j] = alpha*tmp + beta*c[i*ldc+j]
-					}
-				}
-			}
+			ci[j] += alpha * sum
 		}
 	}
 }
@@ -1579,6 +1525,18 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 		return
 	}
 
+	if ztrsmPacked(side, uplo, transA, diag, m, n, alpha, a, lda, b, ldb) {
+		return
+	}
+	ztrsmUnblocked(side, uplo, transA, diag, m, n, alpha, a, lda, b, ldb)
+}
+
+// ztrsmUnblocked is Ztrsm for valid arguments and a nonzero alpha.
+func ztrsmUnblocked(side blas.Side, uplo blas.Uplo, transA blas.Transpose, diag blas.Diag, m, n int, alpha complex128, a []complex128, lda int, b []complex128, ldb int) {
+	na := m
+	if side == blas.Right {
+		na = n
+	}
 	noConj := transA != blas.ConjTrans
 	noUnit := diag == blas.NonUnit
 	if na == 1 && noUnit && alpha != 1 && a[0] != 0 && trsmNeedsScale(alpha, a[0], b, m, n, ldb) {
@@ -1617,9 +1575,7 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						}
 					}
 					if noUnit {
-						for j := range bi {
-							bi[j] = trsmDiv(bi[j], a[i*lda+i])
-						}
+						trsmDivRow(bi, a[i*lda+i], false)
 					}
 				}
 			} else {
@@ -1634,9 +1590,7 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 						}
 					}
 					if noUnit {
-						for j := range bi {
-							bi[j] = trsmDiv(bi[j], a[i*lda+i])
-						}
+						trsmDivRow(bi, a[i*lda+i], false)
 					}
 				}
 			}
@@ -1646,15 +1600,7 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 				for i := 0; i < m; i++ {
 					bi := b[i*ldb : i*ldb+n]
 					if noUnit {
-						if noConj {
-							for j := range bi {
-								bi[j] = trsmDiv(bi[j], a[i*lda+i])
-							}
-						} else {
-							for j := range bi {
-								bi[j] = trsmDiv(bi[j], cmplx.Conj(a[i*lda+i]))
-							}
-						}
+						trsmDivRow(bi, a[i*lda+i], !noConj)
 					}
 					for ja, aij := range a[i*lda+i+1 : i*lda+m] {
 						if aij == 0 {
@@ -1675,15 +1621,7 @@ func (Implementation) Ztrsm(side blas.Side, uplo blas.Uplo, transA blas.Transpos
 				for i := m - 1; i >= 0; i-- {
 					bi := b[i*ldb : i*ldb+n]
 					if noUnit {
-						if noConj {
-							for j := range bi {
-								bi[j] = trsmDiv(bi[j], a[i*lda+i])
-							}
-						} else {
-							for j := range bi {
-								bi[j] = trsmDiv(bi[j], cmplx.Conj(a[i*lda+i]))
-							}
-						}
+						trsmDivRow(bi, a[i*lda+i], !noConj)
 					}
 					for j, aij := range a[i*lda : i*lda+i] {
 						if aij == 0 {
