@@ -30,7 +30,7 @@ typedef struct {
 	lapack_int info;
 } dgges_result;
 
-static dgges_result run_dgges_work(char jobvsl, char jobvsr, char selection,
+static dgges_result run_dgges_select(char jobvsl, char jobvsr, char selection,
 		lapack_int n, double *a, double *b, double *ar,
 		double *ai, double *beta, double *vsl, double *vsr, double *work,
 		lapack_int lwork, lapack_logical *bwork) {
@@ -61,7 +61,7 @@ func DggesWork(jobvsl, jobvsr, selection byte, n int, a, b, ar, ai, beta, vsl, v
 	if selection != 'N' && selection != 'L' && selection != 'D' {
 		panic("netlib: invalid Dgges selection")
 	}
-	result := C.run_dgges_work(C.char(jobvsl), C.char(jobvsr), C.char(selection),
+	result := C.run_dgges_select(C.char(jobvsl), C.char(jobvsr), C.char(selection),
 		C.lapack_int(n), doublePtr(a), doublePtr(b), doublePtr(ar),
 		doublePtr(ai), doublePtr(beta), doublePtr(vsl), doublePtr(vsr),
 		doublePtr(work), C.lapack_int(lwork),

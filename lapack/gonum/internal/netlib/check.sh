@@ -10,7 +10,8 @@
 # routine is given an illegal argument, so a bad oracle call ends the test
 # binary early and "go test" still prints ok. This script compares the
 # number of tests "go test -list" reports with the number that finished,
-# and fails on any XERBLA "illegal value" message.
+# and fails on any XERBLA "illegal value" message or package that does not
+# build.
 #
 # Run it from the module root, with any go test flags appended:
 #
@@ -25,7 +26,13 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/netlibcheck.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 status=0
 for pkg in $(go list -tags netlib $pkgs); do
-	want=$(go test -tags netlib -list '.*' "$@" "$pkg" | grep -c '^Test')
+	if ! go test -tags netlib -list '.*' "$@" "$pkg" >"$tmp/list" 2>&1; then
+		echo "$pkg: does not build"
+		head -20 "$tmp/list"
+		status=1
+		continue
+	fi
+	want=$(grep -c '^Test' "$tmp/list")
 	if [ "$want" -eq 0 ]; then
 		continue
 	fi

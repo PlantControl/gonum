@@ -21,10 +21,6 @@ extern void dlasr_(char*, char*, char*, lapack_int*, lapack_int*, double*,
 #endif
 );
 
-static void run_ilaver(lapack_int *major, lapack_int *minor, lapack_int *patch) {
-	LAPACK_ilaver(major, minor, patch);
-}
-
 static void run_dlasr(char side, char pivot, char direct, lapack_int m,
 		lapack_int n, double *c, double *s, double *a, lapack_int lda) {
 	dlasr_(&side, &pivot, &direct, &m, &n, c, s, a, &lda
@@ -56,12 +52,6 @@ static lapack_int run_dgesvd(char jobu, char jobvt, lapack_int m, lapack_int n,
 import "C"
 
 import "unsafe"
-
-func Version() (major, minor, patch int) {
-	var cmajor, cminor, cpatch C.lapack_int
-	C.run_ilaver(&cmajor, &cminor, &cpatch)
-	return int(cmajor), int(cminor), int(cpatch)
-}
 
 // Dlasr applies rotations to a column-major matrix without layout conversion.
 func Dlasr(side, pivot, direct byte, m, n int, c, s, a []float64, lda int) {
