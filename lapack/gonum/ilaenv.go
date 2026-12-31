@@ -403,6 +403,8 @@ func luBlockSize(n int) int {
 		return 64
 	case runtime.GOARCH == "arm64":
 		switch {
+		case n < 24:
+			return 64
 		case n <= 200:
 			return 8
 		case n <= 800:
@@ -423,6 +425,8 @@ func choleskyBlockSize(n int) int {
 		return 64
 	case runtime.GOARCH == "arm64":
 		switch {
+		case n < 32:
+			return 64
 		case n <= 200:
 			return 16
 		case n <= 600:

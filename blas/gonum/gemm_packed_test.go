@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"testing"
 
 	"plantcontrol.org/v1/gonum/blas"
@@ -220,6 +221,50 @@ func testPackedTriangular[T packedFloat](t *testing.T, l packedLevel3[T]) {
 					l.trsm(s, ul, tA, d, m, n, 2, a, lda, b, ldb)
 				})
 			}
+		}
+	}
+}
+
+func TestDgemmSparse(t *testing.T) {
+	const m, n, lda = 200, 120, 130
+	for _, test := range []struct {
+		name    string
+		nonzero func(i, j int) bool
+		want    bool
+	}{
+		{"dense", func(i, j int) bool { return true }, false},
+		{"zero", func(i, j int) bool { return false }, true},
+		{"diagonal", func(i, j int) bool { return i == j }, true},
+		{"companion", func(i, j int) bool { return i == 0 || i == j+1 }, true},
+		{"one dense column", func(i, j int) bool { return j == 0 }, true},
+		{"triangle", func(i, j int) bool { return i <= j }, false},
+		{"one in eight", func(i, j int) bool { return (i+j)%8 == 0 }, false},
+	} {
+		a := make([]float64, (m-1)*lda+n)
+		for i := range a {
+			if j := i % lda; j >= n || test.nonzero(i/lda, j) {
+				a[i] = 1
+			}
+		}
+		if got := dgemmSparse(m, n, a, lda); got != test.want {
+			t.Errorf("%v: got %v, want %v", test.name, got, test.want)
+		}
+		x := rand.New(rand.NewPCG(1, 1))
+		b := make([]float64, n*m)
+		for i := range b {
+			b[i] = float64(x.IntN(9) - 4)
+		}
+		got, want := make([]float64, m*m), make([]float64, m*m)
+		Implementation{}.Dgemm(blas.NoTrans, blas.NoTrans, m, m, n, 1, a, lda, b, m, 0, got, m)
+		for i := range m {
+			for l := range n {
+				for j := range m {
+					want[i*m+j] += a[i*lda+l] * b[l*m+j]
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%v: unexpected product", test.name)
 		}
 	}
 }

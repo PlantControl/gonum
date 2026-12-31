@@ -10,6 +10,11 @@ const (
 	gemmPackedMinRows  = 4
 	gemmPackedMinDepth = 4
 	gemmPackedMinWork  = 1 << 9
+	// A product with a matrix in which fewer than one in gemmPackedSparsity
+	// elements is not zero is not packed if it has at least gemmPackedMinSparse
+	// multiplications.
+	gemmPackedSparsity  = 16
+	gemmPackedMinSparse = 1 << 15
 	// gemmPackedMinSymmetric is the smallest number of multiplications in a
 	// packed symmetric update. A triangle of a small update costs an extra copy.
 	gemmPackedMinSymmetric = 1 << 13
