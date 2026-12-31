@@ -23,6 +23,13 @@ type dgemmPackBuffer struct {
 	triangle []float64 // used by dtrianglePacked
 }
 
+// dgemmUsePacked reports whether a product is large enough to repay the packing.
+// It is separate from dgemmPacked so that small products avoid a call.
+func dgemmUsePacked(m, n, k int) bool {
+	return m*n*k >= gemmPackedMinWork && gemm.Float64.MR != 0 &&
+		m >= gemmPackedMinRows && n >= gemm.Float64.Lanes && k >= gemmPackedMinDepth
+}
+
 // dgemmPacked computes C += alpha * op(A) * op(B) with the kernels of package
 // gemm, and reports whether it did. It copies A and B in blocks that fit in the
 // cache, so that the kernels read contiguous memory.
@@ -31,7 +38,7 @@ type dgemmPackBuffer struct {
 // multiplied by a zero alpha*A[i,l], even when they are infinite or NaN.
 func dgemmPacked(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []float64, ldb int, c []float64, ldc int, alpha float64, workers int) bool {
 	shape := gemm.Float64
-	if shape.MR == 0 || m < gemmPackedMinRows || n < shape.Lanes || k < gemmPackedMinDepth || m*n*k < gemmPackedMinWork {
+	if !dgemmUsePacked(m, n, k) {
 		return false
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)
