@@ -221,7 +221,7 @@ func strsmBackwardPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Di
 	if s == blas.Right {
 		k, vecs = n, m
 	}
-	if slevel3Split(k, vecs) == 0 || !smoderate(m, n, b, ldb) || !(math.Abs(alpha) <= 0x1p20) {
+	if k < gemmPackedMinBackward || slevel3Split(k, vecs) == 0 || !smoderate(m, n, b, ldb) || !(math.Abs(alpha) <= 0x1p20) {
 		return false
 	}
 	for i := range k {
