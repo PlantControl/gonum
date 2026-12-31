@@ -260,6 +260,11 @@ for f in gemm level3; do
   | sed -E -e 's_growFloat64_growFloat32_g' \
         -e 's_dgemmElementSize = 8_sgemmElementSize = 4_' \
         -e 's_\bd(gemm|level3|syrk|syr2k|symmetric|triangle|trsm|trmm|scale)([A-Z][A-Za-z]*)_s\1\2_g' \
+        -e 's_\bdmoderate\b_smoderate_g' \
+        -e 's_strsmModerate = 0x1p500_strsmModerate = 0x1p50_' \
+        -e 's_\bf64\._f32._g' \
+        -e 's_internal/asm/f64"_internal/asm/f32"_' \
+        -e 's_"math"_math "plantcontrol.org/v1/gonum/internal/math32"_' \
         -e 's_\bD(gemm|syrk|syr2k|trsm|trmm)\b_S\1_g' \
   >> s${f}_packed.go
 done

@@ -48,6 +48,7 @@ func testPackedLevel3[T packedFloat](t *testing.T, l packedLevel3[T]) {
 	t.Run("GemmNonFinite", func(t *testing.T) { testPackedGemmNonFinite(t, l) })
 	t.Run("Symmetric", func(t *testing.T) { testPackedSymmetric(t, l) })
 	t.Run("Triangular", func(t *testing.T) { testPackedTriangular(t, l) })
+	t.Run("TriangularGrowth", func(t *testing.T) { testPackedTriangularGrowth(t, l) })
 }
 
 // checkPacked runs f with and without the packed kernels on copies of c, and
@@ -265,6 +266,52 @@ func TestDgemmSparse(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%v: unexpected product", test.name)
+		}
+	}
+}
+
+// testPackedTriangularGrowth checks that solutions that grow until they leave
+// the floating-point range do so in the same places with and without packing.
+func testPackedTriangularGrowth[T packedFloat](t *testing.T, l packedLevel3[T]) {
+	rnd := rand.New(rand.NewPCG(5, 1))
+	largest := 0x1p1000
+	if l.tol > 1e-10 {
+		largest = 0x1p120
+	}
+	for _, k := range []int{33, 70, 130} {
+		const vecs = 40
+		for i := range 8 {
+			s, ul, tA := blas.Left, blas.Upper, blas.NoTrans
+			m, n := k, vecs
+			if i&1 != 0 {
+				s = blas.Right
+				m, n = vecs, k
+			}
+			if i&2 != 0 {
+				ul = blas.Lower
+			}
+			if i&4 != 0 {
+				tA = blas.Trans
+			}
+			// The pivot at small makes the later unknowns huge, or infinite
+			// for a zero pivot.
+			for _, small := range []int{0, 5, k / 2, k - 6, k - 1} {
+				for _, pivot := range []float64{1 / largest, 0} {
+					a := packedInts[T](rnd, k*k)
+					for i := range a {
+						a[i] /= T(4 * k)
+					}
+					for i := range k {
+						a[i*k+i] = 1
+					}
+					a[small*k+small] = T(pivot)
+					name := fmt.Sprintf("side=%c,ul=%c,tA=%c,k=%d,small=%d,pivot=%g", s, ul, tA, k, small, pivot)
+					b := packedInts[T](rnd, m*n)
+					checkPacked(t, l.shape, l.tol, name, b, func(b []T) {
+						l.trsm(s, ul, tA, blas.NonUnit, m, n, 1, a, k, b, n)
+					})
+				}
+			}
 		}
 	}
 }

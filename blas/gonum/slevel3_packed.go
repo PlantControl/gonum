@@ -7,14 +7,17 @@
 package gonum
 
 import (
+	math "plantcontrol.org/v1/gonum/internal/math32"
+
 	"plantcontrol.org/v1/gonum/blas"
+	"plantcontrol.org/v1/gonum/internal/asm/f32"
 	"plantcontrol.org/v1/gonum/internal/asm/gemm"
 )
 
 // The functions in this file split a triangular or symmetric operation into
 // two half-size operations and one general matrix product, which is where the
-// packed kernels are fast. They keep the order in which the unblocked loops add
-// the terms of each element.
+// packed kernels are fast. Except in strsmBackwardPacked, they keep the order in
+// which the unblocked loops add the terms of each element.
 
 // slevel3Split returns the size of the leading part when an operation of order
 // k with n vectors is split, or zero if it is better not to split it.
@@ -126,15 +129,15 @@ func strianglePacked(ul blas.Uplo, n int, beta float32, c []float32, ldc int, up
 	sgemmPackPool.Put(buf)
 }
 
-// strsmPacked solves a triangular system by substitution from the first
-// unknown to the last, and reports whether it did. It does not take the other
-// systems, because splitting them would reverse the order of the updates, which
-// can change a finite result to an infinite one.
+// strsmPacked solves a triangular system and reports whether it did.
 func strsmPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n int, alpha float32, a []float32, lda int, b []float32, ldb int) bool {
 	noTrans := tA == blas.NoTrans
 	if s == blas.Left {
+		if (ul == blas.Lower) != noTrans {
+			return strsmBackwardPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb)
+		}
 		k1 := slevel3Split(m, n)
-		if k1 == 0 || (ul == blas.Lower) != noTrans {
+		if k1 == 0 {
 			return false
 		}
 		if alpha != 1 && noTrans {
@@ -154,7 +157,7 @@ func strsmPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n
 		return true
 	}
 	if (ul == blas.Upper) != noTrans {
-		return false
+		return strsmBackwardPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb)
 	}
 	if gemm.Float32.MR != 0 && n > 1 && n <= gemmPackedTriangle && m >= max(8, 2*gemm.Float32.Lanes) && striangleRegular(ul, d, n, a, lda) {
 		strsmRightTransposed(ul, tA, d, m, n, alpha, a, lda, b, ldb)
@@ -175,6 +178,172 @@ func strsmPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n
 	}
 	Implementation{}.Strsm(s, ul, tA, d, m, n-k1, 1, a[k1*lda+k1:], lda, b[k1:], ldb)
 	return true
+}
+
+// strsmModerate bounds the elements of a backward solve that is split. Any sum
+// of products of such elements is finite, whatever its order.
+const strsmModerate = 0x1p50
+
+// smoderate reports whether all elements of an m×n matrix are at most
+// strsmModerate in absolute value.
+func smoderate(m, n int, a []float32, lda int) bool {
+	for i := range m {
+		for _, v := range a[i*lda : i*lda+n] {
+			if !(-strsmModerate <= v && v <= strsmModerate) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// strsmBackward is a triangular system that is solved from the last unknown to
+// the first.
+type strsmBackward struct {
+	s    blas.Side
+	ul   blas.Uplo
+	tA   blas.Transpose
+	d    blas.Diag
+	vecs int
+	a    []float32
+	lda  int
+	b    []float32
+	ldb  int
+}
+
+// strsmBackwardPacked solves a triangular system from the last unknown to the
+// first, and reports whether it did. Splitting such a system changes the order
+// of the updates, which could change a finite result to an infinite one, so it
+// takes only systems with moderate elements and goes back to the order of the
+// unblocked loops if the solution grows too large.
+func strsmBackwardPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n int, alpha float32, a []float32, lda int, b []float32, ldb int) bool {
+	k, vecs := m, n
+	if s == blas.Right {
+		k, vecs = n, m
+	}
+	if slevel3Split(k, vecs) == 0 || !smoderate(m, n, b, ldb) || !(math.Abs(alpha) <= 0x1p20) {
+		return false
+	}
+	for i := range k {
+		row := a[i*lda : i*lda+i]
+		if ul == blas.Upper {
+			row = a[i*lda+i+1 : i*lda+k]
+		}
+		if !smoderate(1, len(row), row, len(row)) {
+			return false
+		}
+	}
+	// The unblocked loops scale the solution instead of B in one case.
+	scaleLast := s == blas.Left && tA != blas.NoTrans
+	if alpha != 1 && !scaleLast {
+		sscaleRows(m, n, alpha, b, ldb)
+	}
+	t := strsmBackward{s: s, ul: ul, tA: tA, d: d, vecs: vecs, a: a, lda: lda, b: b, ldb: ldb}
+	t.solve(0, k)
+	if alpha != 1 && scaleLast {
+		sscaleRows(m, n, alpha, b, ldb)
+	}
+	return true
+}
+
+// solve computes unknowns lo to hi, given that the updates from the later ones
+// are done. It reports whether these unknowns are moderate.
+func (t *strsmBackward) solve(lo, hi int) bool {
+	k := hi - lo
+	diag := t.a[lo*t.lda+lo:]
+	if t.s == blas.Left {
+		b := t.b[lo*t.ldb:]
+		k1 := slevel3Split(k, t.vecs)
+		if k1 == 0 {
+			Implementation{}.Strsm(t.s, t.ul, t.tA, t.d, k, t.vecs, 1, diag, t.lda, b, t.ldb)
+			return smoderate(k, t.vecs, b, t.ldb)
+		}
+		mid := lo + k1
+		if !t.solve(mid, hi) {
+			t.finish(lo, mid, hi)
+			return false
+		}
+		if t.tA == blas.NoTrans {
+			Implementation{}.Sgemm(blas.NoTrans, blas.NoTrans, k1, t.vecs, hi-mid, -1, t.a[lo*t.lda+mid:], t.lda, t.b[mid*t.ldb:], t.ldb, 1, b, t.ldb)
+		} else {
+			Implementation{}.Sgemm(blas.Trans, blas.NoTrans, k1, t.vecs, hi-mid, -1, t.a[mid*t.lda+lo:], t.lda, t.b[mid*t.ldb:], t.ldb, 1, b, t.ldb)
+		}
+		return t.solve(lo, mid)
+	}
+	b := t.b[lo:]
+	k1 := slevel3Split(k, t.vecs)
+	if k1 == 0 {
+		if k > 1 && t.vecs >= 2*gemm.Float32.Lanes && striangleRegular(t.ul, t.d, k, diag, t.lda) {
+			strsmRightTransposed(t.ul, t.tA, t.d, t.vecs, k, 1, diag, t.lda, b, t.ldb)
+		} else {
+			Implementation{}.Strsm(t.s, t.ul, t.tA, t.d, t.vecs, k, 1, diag, t.lda, b, t.ldb)
+		}
+		return smoderate(t.vecs, k, b, t.ldb)
+	}
+	mid := lo + k1
+	if !t.solve(mid, hi) {
+		t.finish(lo, mid, hi)
+		return false
+	}
+	if t.tA == blas.NoTrans {
+		Implementation{}.Sgemm(blas.NoTrans, blas.NoTrans, t.vecs, k1, hi-mid, -1, t.b[mid:], t.ldb, t.a[mid*t.lda+lo:], t.lda, 1, b, t.ldb)
+	} else {
+		Implementation{}.Sgemm(blas.NoTrans, blas.Trans, t.vecs, k1, hi-mid, -1, t.b[mid:], t.ldb, t.a[lo*t.lda+mid:], t.lda, 1, b, t.ldb)
+	}
+	return t.solve(lo, mid)
+}
+
+// finish computes unknowns lo to mid in the order of the unblocked loops, given
+// unknowns mid to hi, whose updates it applies.
+func (t *strsmBackward) finish(lo, mid, hi int) {
+	a, lda, b, ldb, vecs := t.a, t.lda, t.b, t.ldb, t.vecs
+	nonUnit := t.d == blas.NonUnit
+	switch {
+	case t.s == blas.Left && t.tA == blas.NoTrans:
+		for i := mid - 1; i >= lo; i-- {
+			bi := b[i*ldb : i*ldb+vecs]
+			for k := i + 1; k < hi; k++ {
+				if v := a[i*lda+k]; v != 0 {
+					f32.AxpyUnitary(-v, b[k*ldb:k*ldb+vecs], bi)
+				}
+			}
+			if nonUnit {
+				for j := range bi {
+					bi[j] /= a[i*lda+i]
+				}
+			}
+		}
+	case t.s == blas.Left:
+		for k := hi - 1; k >= mid; k-- {
+			for i := lo; i < mid; i++ {
+				if v := a[k*lda+i]; v != 0 {
+					f32.AxpyUnitary(-v, b[k*ldb:k*ldb+vecs], b[i*ldb:i*ldb+vecs])
+				}
+			}
+		}
+		Implementation{}.Strsm(t.s, t.ul, t.tA, t.d, mid-lo, vecs, 1, a[lo*lda+lo:], lda, b[lo*ldb:], ldb)
+	case t.tA == blas.NoTrans:
+		for i := range vecs {
+			bi := b[i*ldb : i*ldb+hi]
+			for k := hi - 1; k >= mid; k-- {
+				if bi[k] != 0 {
+					f32.AxpyUnitary(-bi[k], a[k*lda+lo:k*lda+mid], bi[lo:mid])
+				}
+			}
+		}
+		Implementation{}.Strsm(t.s, t.ul, t.tA, t.d, vecs, mid-lo, 1, a[lo*lda+lo:], lda, b[lo:], ldb)
+	default:
+		for i := range vecs {
+			bi := b[i*ldb : i*ldb+hi]
+			for j := mid - 1; j >= lo; j-- {
+				v := bi[j] - f32.DotUnitary(a[j*lda+j+1:j*lda+hi], bi[j+1:])
+				if nonUnit {
+					v /= a[j*lda+j]
+				}
+				bi[j] = v
+			}
+		}
+	}
 }
 
 // strsmRightTransposed solves X*op(A) = alpha*B as op(A)ᵀ*Xᵀ = alpha*Bᵀ, so that
