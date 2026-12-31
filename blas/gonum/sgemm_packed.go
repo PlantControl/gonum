@@ -268,6 +268,19 @@ func sgemmPackA(dst []float32, trans bool, m, k int, a []float32, lda int, alpha
 		if rows < mr {
 			clear(p)
 		}
+		first := 0
+		if rows == mr {
+			// Slicing checks the bounds for the assembly.
+			if trans {
+				_ = a[i : (k-1)*lda+i+mr]
+				zero = gemm.SpackCols(k, &a[i], lda, &p[0], alpha) || zero
+				continue
+			}
+			_ = a[i*lda : (i+mr-1)*lda+k]
+			var z bool
+			first, z = gemm.SpackRows(k, &a[i*lda], lda, &p[0], alpha)
+			zero = zero || z
+		}
 		if trans {
 			for l := range k {
 				d := p[l*mr : l*mr+rows]
@@ -283,8 +296,8 @@ func sgemmPackA(dst []float32, trans bool, m, k int, a []float32, lda int, alpha
 		}
 		for r := range rows {
 			d := p[r:]
-			for l, v := range a[(i+r)*lda : (i+r)*lda+k] {
-				v *= alpha
+			for l := first; l < k; l++ {
+				v := alpha * a[(i+r)*lda+l]
 				if v == 0 {
 					zero = true
 				}

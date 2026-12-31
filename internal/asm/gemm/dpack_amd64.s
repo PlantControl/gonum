@@ -1,0 +1,199 @@
+// Copyright ©2026 The Gonum Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+//go:build !noasm && !gccgo && !safe
+
+#include "textflag.h"
+
+// func dpackRows8AVX512(k uintptr, a *float64, lda uintptr, dst *float64, alpha float64) (zero uint32)
+TEXT ·dpackRows8AVX512(SB), NOSPLIT, $0-44
+	MOVQ k+0(FP), CX
+	MOVQ a+8(FP), SI
+	MOVQ lda+16(FP), R8
+	MOVQ dst+24(FP), DI
+	SHLQ $3, R8
+	LEAQ (R8)(R8*2), R10
+	LEAQ (SI)(R8*4), R9
+	VBROADCASTSD alpha+32(FP), Z13
+	VXORPD X15, X15, X15
+	KXORW K2, K2, K2
+	SHRQ $3, CX
+	JZ   done
+
+loop:
+	VMULPD (SI), Z13, Z0
+	VCMPPD $0, Z15, Z0, K1
+	KORW K1, K2, K2
+	VMULPD (SI)(R8*1), Z13, Z1
+	VCMPPD $0, Z15, Z1, K1
+	KORW K1, K2, K2
+	VMULPD (SI)(R8*2), Z13, Z2
+	VCMPPD $0, Z15, Z2, K1
+	KORW K1, K2, K2
+	VMULPD (SI)(R10*1), Z13, Z3
+	VCMPPD $0, Z15, Z3, K1
+	KORW K1, K2, K2
+	VMULPD (R9), Z13, Z4
+	VCMPPD $0, Z15, Z4, K1
+	KORW K1, K2, K2
+	VMULPD (R9)(R8*1), Z13, Z5
+	VCMPPD $0, Z15, Z5, K1
+	KORW K1, K2, K2
+	VMULPD (R9)(R8*2), Z13, Z6
+	VCMPPD $0, Z15, Z6, K1
+	KORW K1, K2, K2
+	VMULPD (R9)(R10*1), Z13, Z7
+	VCMPPD $0, Z15, Z7, K1
+	KORW K1, K2, K2
+	VUNPCKLPD Z1, Z0, Z16
+	VUNPCKHPD Z1, Z0, Z17
+	VUNPCKLPD Z3, Z2, Z18
+	VUNPCKHPD Z3, Z2, Z19
+	VUNPCKLPD Z5, Z4, Z20
+	VUNPCKHPD Z5, Z4, Z21
+	VUNPCKLPD Z7, Z6, Z22
+	VUNPCKHPD Z7, Z6, Z23
+	VSHUFF64X2 $0x88, Z18, Z16, Z0
+	VSHUFF64X2 $0xDD, Z18, Z16, Z2
+	VSHUFF64X2 $0x88, Z22, Z20, Z4
+	VSHUFF64X2 $0xDD, Z22, Z20, Z6
+	VSHUFF64X2 $0x88, Z19, Z17, Z1
+	VSHUFF64X2 $0xDD, Z19, Z17, Z3
+	VSHUFF64X2 $0x88, Z23, Z21, Z5
+	VSHUFF64X2 $0xDD, Z23, Z21, Z7
+	VSHUFF64X2 $0x88, Z4, Z0, Z16
+	VSHUFF64X2 $0xDD, Z4, Z0, Z20
+	VSHUFF64X2 $0x88, Z6, Z2, Z18
+	VSHUFF64X2 $0xDD, Z6, Z2, Z22
+	VSHUFF64X2 $0x88, Z5, Z1, Z17
+	VSHUFF64X2 $0xDD, Z5, Z1, Z21
+	VSHUFF64X2 $0x88, Z7, Z3, Z19
+	VSHUFF64X2 $0xDD, Z7, Z3, Z23
+	VMOVUPD Z16, (DI)
+	VMOVUPD Z17, 64(DI)
+	VMOVUPD Z18, 128(DI)
+	VMOVUPD Z19, 192(DI)
+	VMOVUPD Z20, 256(DI)
+	VMOVUPD Z21, 320(DI)
+	VMOVUPD Z22, 384(DI)
+	VMOVUPD Z23, 448(DI)
+	ADDQ $64, SI
+	ADDQ $64, R9
+	ADDQ $512, DI
+	DECQ CX
+	JNZ  loop
+
+done:
+	KMOVW K2, AX
+	MOVL AX, zero+40(FP)
+	VZEROUPPER
+	RET
+
+// func dpackCols8AVX512(k uintptr, a *float64, lda uintptr, dst *float64, alpha float64) (zero uint32)
+TEXT ·dpackCols8AVX512(SB), NOSPLIT, $0-44
+	MOVQ k+0(FP), CX
+	MOVQ a+8(FP), SI
+	MOVQ lda+16(FP), R8
+	MOVQ dst+24(FP), DI
+	SHLQ $3, R8
+	VBROADCASTSD alpha+32(FP), Z13
+	VXORPD X15, X15, X15
+	KXORW K2, K2, K2
+	TESTQ CX, CX
+	JZ   done
+
+loop:
+	VMULPD (SI), Z13, Z0
+	VCMPPD $0, Z15, Z0, K1
+	KORW K1, K2, K2
+	VMOVUPD Z0, (DI)
+	ADDQ R8, SI
+	ADDQ $64, DI
+	DECQ CX
+	JNZ  loop
+
+done:
+	KMOVW K2, AX
+	MOVL AX, zero+40(FP)
+	VZEROUPPER
+	RET
+
+// func dpackRows4AVX2(k uintptr, a *float64, lda uintptr, dst *float64, alpha float64) (zero uint32)
+TEXT ·dpackRows4AVX2(SB), NOSPLIT, $0-44
+	MOVQ k+0(FP), CX
+	MOVQ a+8(FP), SI
+	MOVQ lda+16(FP), R8
+	MOVQ dst+24(FP), DI
+	SHLQ $3, R8
+	LEAQ (R8)(R8*2), R10
+	VBROADCASTSD alpha+32(FP), Y13
+	VXORPS Y15, Y15, Y15
+	VXORPS Y14, Y14, Y14
+	SHRQ $2, CX
+	JZ   done
+
+loop:
+	VMULPD (SI), Y13, Y0
+	VCMPPD $0, Y15, Y0, Y8
+	VORPS Y8, Y14, Y14
+	VMULPD (SI)(R8*1), Y13, Y1
+	VCMPPD $0, Y15, Y1, Y8
+	VORPS Y8, Y14, Y14
+	VMULPD (SI)(R8*2), Y13, Y2
+	VCMPPD $0, Y15, Y2, Y8
+	VORPS Y8, Y14, Y14
+	VMULPD (SI)(R10*1), Y13, Y3
+	VCMPPD $0, Y15, Y3, Y8
+	VORPS Y8, Y14, Y14
+	VUNPCKLPD Y1, Y0, Y4
+	VUNPCKHPD Y1, Y0, Y5
+	VUNPCKLPD Y3, Y2, Y6
+	VUNPCKHPD Y3, Y2, Y7
+	VPERM2F128 $0x20, Y6, Y4, Y0
+	VPERM2F128 $0x20, Y7, Y5, Y1
+	VPERM2F128 $0x31, Y6, Y4, Y2
+	VPERM2F128 $0x31, Y7, Y5, Y3
+	VMOVUPD Y0, (DI)
+	VMOVUPD Y1, 32(DI)
+	VMOVUPD Y2, 64(DI)
+	VMOVUPD Y3, 96(DI)
+	ADDQ $32, SI
+	ADDQ $128, DI
+	DECQ CX
+	JNZ  loop
+
+done:
+	VMOVMSKPS Y14, AX
+	MOVL AX, zero+40(FP)
+	VZEROUPPER
+	RET
+
+// func dpackCols4AVX2(k uintptr, a *float64, lda uintptr, dst *float64, alpha float64) (zero uint32)
+TEXT ·dpackCols4AVX2(SB), NOSPLIT, $0-44
+	MOVQ k+0(FP), CX
+	MOVQ a+8(FP), SI
+	MOVQ lda+16(FP), R8
+	MOVQ dst+24(FP), DI
+	SHLQ $3, R8
+	VBROADCASTSD alpha+32(FP), Y13
+	VXORPS Y15, Y15, Y15
+	VXORPS Y14, Y14, Y14
+	TESTQ CX, CX
+	JZ   done
+
+loop:
+	VMULPD (SI), Y13, Y0
+	VCMPPD $0, Y15, Y0, Y1
+	VORPS Y1, Y14, Y14
+	VMOVUPD Y0, (DI)
+	ADDQ R8, SI
+	ADDQ $32, DI
+	DECQ CX
+	JNZ  loop
+
+done:
+	VMOVMSKPS Y14, AX
+	MOVL AX, zero+40(FP)
+	VZEROUPPER
+	RET
