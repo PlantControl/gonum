@@ -4,16 +4,8 @@
 
 package gonum
 
-// Block sizes and limits of packed matrix multiplication.
+// Limits of packed matrix multiplication. Package gemm chooses the block sizes.
 const (
-	// gemmPackedRows is the number of rows of A packed at once. It must be a
-	// multiple of every gemm.Shape.MR.
-	gemmPackedRows = 96
-	// gemmPackedDepth is the number of columns of A and rows of B packed at once.
-	gemmPackedDepth = 256
-	// gemmPackedCols is the largest number of columns of B packed at once.
-	gemmPackedCols = 1536
-
 	// Smaller products do not repay the copies.
 	gemmPackedMinRows  = 4
 	gemmPackedMinDepth = 4
@@ -21,8 +13,11 @@ const (
 
 	// gemmPackedWorkerWork is the smallest number of multiplications for which
 	// it pays to start another goroutine.
-	gemmPackedWorkerWork = 1 << 19
+	gemmPackedWorkerWork = 1 << 20
 
+	// gemmPackedVectors is the number of vectors that a transposed triangular
+	// solve takes at once.
+	gemmPackedVectors = 96
 	// gemmPackedTriangle is the order up to which triangular solves and
 	// products are not split.
 	gemmPackedTriangle = 16

@@ -185,7 +185,7 @@ func dtrsmRightTransposed(ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n int
 		tA2 = blas.NoTrans
 	}
 	buf := dgemmPackPool.Get().(*dgemmPackBuffer)
-	const rows = gemmPackedRows
+	const rows = gemmPackedVectors
 	buf.triangle = growFloat64(buf.triangle, n*min(m, rows))
 	for i := 0; i < m; i += rows {
 		mb := min(rows, m-i)

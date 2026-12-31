@@ -257,6 +257,7 @@ for f in gemm level3; do
   | gofmt -r 'gemm.Float64 -> gemm.Float32' \
   | gofmt -r 'gemm.Dkernel -> gemm.Skernel' \
   | sed -E -e 's_growFloat64_growFloat32_g' \
+        -e 's_dgemmElementSize = 8_sgemmElementSize = 4_' \
         -e 's_\bd(gemm|level3|syrk|syr2k|symmetric|triangle|trsm|trmm|scale)([A-Z][A-Za-z]*)_s\1\2_g' \
         -e 's_\bD(gemm|syrk|syr2k|trsm|trmm)\b_S\1_g' \
   >> s${f}_packed.go

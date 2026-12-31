@@ -88,10 +88,16 @@ func packedInts[T packedFloat](rnd *rand.Rand, n int) []T {
 
 func testPackedGemm[T packedFloat](t *testing.T, l packedLevel3[T]) {
 	rnd := rand.New(rand.NewPCG(1, 1))
+	size := 8
+	if any(T(0)) == any(float32(0)) {
+		size = 4
+	}
+	largest := l.shape.Blocking(gemm.Caches(), size, 1<<20, 1<<20, 1<<20)
+	shallow := l.shape.Blocking(gemm.Caches(), size, 1, 1<<20, 8)
 	sizes := [][3]int{
-		{gemmPackedRows - 1, 50, 20}, {gemmPackedRows + 1, 50, 20}, {2*gemmPackedRows + 5, 33, 64},
-		{20, 50, gemmPackedDepth}, {20, 50, gemmPackedDepth + 1}, {97, 70, 2*gemmPackedDepth + 3},
-		{9, gemmPackedCols - 1, 8}, {9, gemmPackedCols + 1, 8}, {300, 200, 150},
+		{largest.Rows - 1, 50, 20}, {largest.Rows + 1, 50, 20}, {2*largest.Rows + 5, 33, 64},
+		{20, 50, largest.Depth}, {20, 50, largest.Depth + 1}, {97, 70, 2*largest.Depth + 3},
+		{9, shallow.Cols - 1, 8}, {9, shallow.Cols + 1, 8}, {9, 5000, 40}, {300, 200, 150},
 	}
 	for range 150 {
 		sizes = append(sizes, [3]int{1 + rnd.IntN(70), 1 + rnd.IntN(110), 1 + rnd.IntN(70)})
