@@ -2,12 +2,11 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build noasm || gccgo || safe
-// +build noasm gccgo safe
+//go:build noasm || gccgo || safe || (amd64 && (!go1.28 || !goexperiment.simdstable))
 
 package layout_test
 
-// Change the testdata path for calculations done without assembly kernels.
+// Change the testdata path for calculations done without assembly or SIMD kernels.
 func init() {
 	tag = "_noasm"
 }

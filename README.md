@@ -23,7 +23,7 @@ Forked from `gonum/gonum` at [`fc402bc4`](https://github.com/gonum/gonum/commit/
 
 ## Build tags
 
-`safe` (no assembly or unsafe), `noasm` (no assembly), `bounds` (extra bounds checks).
+`safe` (no assembly, SIMD or unsafe), `noasm` (no assembly or SIMD), `bounds` (extra bounds checks).
 
 ## License
 

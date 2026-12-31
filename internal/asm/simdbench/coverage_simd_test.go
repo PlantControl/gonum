@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && !amd64 && !safe && !noasm && !gccgo
 
 package simdbench
 
@@ -23,7 +23,7 @@ type kernelRun struct {
 }
 
 func TestSIMDCandidateEquivalence(t *testing.T) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		for _, n := range []int{0, 1, 2, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 65} {
 			t.Run(fmt.Sprintf("%s/%s/n=%d", entry.Package, entry.Symbol, n), func(t *testing.T) {
 				current := newKernelRun(entry, n, false, false)
@@ -39,7 +39,7 @@ func TestSIMDCandidateEquivalence(t *testing.T) {
 }
 
 func TestSIMDCandidateAllocations(t *testing.T) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		for _, useSIMD := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%s/simd=%t", entry.Package, entry.Symbol, useSIMD), func(t *testing.T) {
 				runner := newKernelRun(entry, 33, useSIMD, true)
@@ -56,7 +56,7 @@ func TestSIMDCandidateAllocations(t *testing.T) {
 var benchmarkSink any
 
 func BenchmarkCurrentVsSIMD(b *testing.B) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		for _, size := range benchmarkSizes(entry) {
 			for _, implementation := range []struct {
 				name string

@@ -2,15 +2,14 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build amd64 && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && amd64 && !safe && !noasm && !gccgo
 
 package c128
 
 import (
 	"fmt"
-	"os"
 	"runtime"
-	"strconv"
+	"slices"
 	"testing"
 	"unsafe"
 )
@@ -56,33 +55,24 @@ func axpyAlignmentCall(op string, alpha complex128, x, y, dst []complex128, n in
 }
 
 // The dyadic component oracle has no SIMD, unsafe arithmetic, FMA, or call to
-// another AXPY routine. Group snapshots preserve the historical ASM's four
-// input reads before stores for partial aliases/repeated write indices. That
-// existing behavior need not equal a sequential noasm loop for such aliases.
-func axpyAlignmentOracle(alpha complex128, x, y, dst []complex128, n int, steps, starts [3]int) {
-	for k := 0; k < n; {
-		block := 1
-		if n-k >= 4 {
-			block = 4
-		}
-		var values [4]complex128
-		for j := 0; j < block; j++ {
+// another AXPY routine. It stores results in blocks of the given size.
+func axpyAlignmentOracle(alpha complex128, x, y, dst []complex128, n int, steps, starts [3]int, size int) {
+	values := make([]complex128, size)
+	for k := 0; k < n; k += size {
+		block := min(size, n-k)
+		for j := range block {
 			a, b := x[starts[0]+(k+j)*steps[0]], y[starts[1]+(k+j)*steps[1]]
 			r := real(alpha)*real(a) - imag(alpha)*imag(a)
 			i := imag(alpha)*real(a) + real(alpha)*imag(a)
 			values[j] = complex(r+real(b), i+imag(b))
 		}
-		for j := 0; j < block; j++ {
+		for j := range block {
 			dst[starts[2]+(k+j)*steps[2]] = values[j]
 		}
-		k += block
 	}
 }
 
 func TestAxpyOrdinaryGoAlignment(t *testing.T) {
-	if !hasSSE3 {
-		t.Skip("the expected overlap results are those of the assembly, which needs SSE3")
-	}
 	type layout struct {
 		mods  [3]uintptr
 		alias string
@@ -110,13 +100,14 @@ func TestAxpyOrdinaryGoAlignment(t *testing.T) {
 				for _, shape := range layouts {
 					t.Run(fmt.Sprintf("%s/n=%d/steps=%d,%d,%d/mod=%d,%d,%d/alias=%s", op, n, steps[0], steps[1], steps[2], shape.mods[0], shape.mods[1], shape.mods[2], shape.alias), func(t *testing.T) {
 						steps := steps
-						var owners, wantOwners [3][]complex128
+						var owners, wantOwners, blockOwners [3][]complex128
 						for i := range owners {
 							owners[i] = axpyAlignmentArray(t, shape.mods[i])
 							for j := range owners[i] {
 								owners[i][j] = complex(float64((j+3*i)%11-5)/16, float64((2*j+i)%7-3)/16)
 							}
-							wantOwners[i] = append([]complex128(nil), owners[i]...)
+							wantOwners[i] = slices.Clone(owners[i])
+							blockOwners[i] = slices.Clone(owners[i])
 						}
 						which, offsets := [3]int{0, 1, 2}, [3]int{3, 2, 4}
 						switch shape.alias {
@@ -137,7 +128,7 @@ func TestAxpyOrdinaryGoAlignment(t *testing.T) {
 							which[2], offsets[2] = which[1], offsets[1]
 							steps[2] = steps[1]
 						}
-						var views, wantViews [3][]complex128
+						var views, wantViews, blockViews [3][]complex128
 						var starts [3]int
 						for i := range views {
 							span := 1
@@ -150,6 +141,7 @@ func TestAxpyOrdinaryGoAlignment(t *testing.T) {
 							}
 							views[i] = owners[which[i]][offsets[i] : offsets[i]+span]
 							wantViews[i] = wantOwners[which[i]][offsets[i] : offsets[i]+span]
+							blockViews[i] = blockOwners[which[i]][offsets[i] : offsets[i]+span]
 							if steps[i] < 0 {
 								starts[i] = span - 1
 							}
@@ -158,7 +150,13 @@ func TestAxpyOrdinaryGoAlignment(t *testing.T) {
 							}
 						}
 						const alpha = complex(0.5, -0.25)
-						axpyAlignmentOracle(alpha, wantViews[0], wantViews[1], wantViews[2], n, steps, starts)
+						axpyAlignmentOracle(alpha, wantViews[0], wantViews[1], wantViews[2], n, steps, starts, 1)
+						axpyAlignmentOracle(alpha, blockViews[0], blockViews[1], blockViews[2], n, steps, starts, max(n, 1))
+						for i, want := range wantOwners {
+							if !slices.Equal(want, blockOwners[i]) {
+								return // The result depends on the block size.
+							}
+						}
 						axpyAlignmentCall(op, alpha, views[0], views[1], views[2], n, steps, starts)
 						for i := range owners {
 							for j, got := range owners[i] {
@@ -191,26 +189,4 @@ func TestAxpyAlignmentEmpty(t *testing.T) {
 			t.Fatal("empty call wrote values")
 		}
 	}
-}
-
-// Root runs exactly one original-ASM case in a bounded subprocess with core
-// dumps disabled. The opt-in is absent from ordinary repaired validation.
-func TestAxpyAlignmentOriginalReproducer(t *testing.T) {
-	if os.Getenv("GONUM_Q3_REPRODUCE_ORIGINAL") != "yes" {
-		t.Skip("root-only original-ASM fault reproduction")
-	}
-	op := os.Getenv("GONUM_Q3_OPERATION")
-	n, err := strconv.Atoi(os.Getenv("GONUM_Q3_N"))
-	if err != nil || (n != 1 && n != 4 && n != 5) {
-		t.Fatal("reproducer requires n1/4/5")
-	}
-	x, y, dst := axpyAlignmentArray(t, 0)[:n], axpyAlignmentArray(t, 8)[:n], axpyAlignmentArray(t, 0)[:n]
-	for i := range x {
-		x[i], y[i] = 1+2i, 3-1i
-	}
-	fmt.Printf("Q3_ORIGINAL op=%s n=%d x_mod16=%d y_mod16=%d dst_mod16=%d\n", op, n, uintptr(unsafe.Pointer(&x[0]))%16, uintptr(unsafe.Pointer(&y[0]))%16, uintptr(unsafe.Pointer(&dst[0]))%16)
-	axpyAlignmentCall(op, 0.5-0.25i, x, y, dst, n, [3]int{1, 1, 1}, [3]int{})
-	runtime.KeepAlive(x)
-	runtime.KeepAlive(y)
-	runtime.KeepAlive(dst)
 }

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.28 && goexperiment.simdstable && (!amd64 || goexperiment.simd) && !safe && !noasm && !gccgo
+//go:build go1.28 && goexperiment.simdstable && !amd64 && !safe && !noasm && !gccgo
 
 package simdbench
 
@@ -18,7 +18,7 @@ import (
 var boundarySizes = []int{7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 129, 4095, 4097}
 
 func BenchmarkSIMDBoundaries(b *testing.B) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		if strings.Contains(entry.Symbol, "Inc") || entry.Mode == CompositeSIMD {
 			continue
 		}
@@ -29,7 +29,7 @@ func BenchmarkSIMDBoundaries(b *testing.B) {
 }
 
 func BenchmarkSIMDStrides(b *testing.B) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		if !strings.Contains(entry.Symbol, "Inc") {
 			continue
 		}
@@ -63,7 +63,7 @@ func benchmarkKernelVariants(b *testing.B, entry Entry, n, stride int) {
 }
 
 func TestSIMDStridedEquivalence(t *testing.T) {
-	for _, entry := range AMD64Assembly {
+	for _, entry := range Kernels {
 		if !strings.Contains(entry.Symbol, "Inc") {
 			continue
 		}

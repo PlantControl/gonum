@@ -2,40 +2,29 @@
 
 ## Summary
 
-- SIMD candidates live beside the routines that they can replace, in
-  `internal/asm/{f32,f64,c64,c128}/simd.go`. They cover every BLAS-related
-  AMD64 assembly entry point.
-- All architectures share the portable operations. Portable GEMM tiles live in
-  `blas/gonum/{d,s}gemm_simd.go`.
-- Small AMD64 leaves do complex permutations and widened dot products, where
-  the portable API or compiler conversions need scalar staging.
-- Other targets keep portable fallbacks.
+- Portable SIMD candidates live beside the routines that they can replace, in
+  `internal/asm/{f32,f64,c64,c128}/simd.go`. ARM64 uses some of them.
+- AMD64 does not build them. Its level 1 and 2 kernels are Go SIMD in
+  `internal/asm/{f32,f64,c64,c128}/*_amd64.go`. They replaced the assembly.
+- The AMD64 GEMM kernels in `internal/asm/gemm` are still assembly. The best Go
+  SIMD version ran at about 0.93 of its speed with AVX2 and 0.73 with AVX-512.
 - This package keeps only the coverage manifest, equivalence tests and
-  comparison benchmarks.
-
-## Production status
-
-With Go 1.28 or newer, measured ARM64 paths use portable kernels for real GEMM,
-selected contiguous GEMV shapes and sufficiently long float64 norms. All other
-candidates are for comparison only. AMD64 production keeps assembly dispatch,
-with the separately validated assembly correctness repairs.
+  comparison benchmarks for the portable candidates.
 
 The [BLAS integration results](RESULTS_BLAS.md) give dispatch boundaries,
-accuracy checks and consumer measurements.
+accuracy checks and consumer measurements for ARM64.
 
-`current` is the existing production entry point. Most AMD64 entries use
-assembly. The routine inventory identifies the remaining Go paths.
+`current` is the existing production entry point.
 
 ## Reproduce
 
-Use Go 1.28 or newer. Production kernels use only the stable `simd` and
-`simd/archsimd` API, so a default build includes them. The AMD64 candidates use
-operations that need `GOEXPERIMENT=simd`. Older Go releases use the fallbacks.
-Run the same-binary equivalence tests and benchmarks:
+Use Go 1.28 or newer on ARM64. The kernels use only the stable `simd` and
+`simd/archsimd` API, so a default build includes them. Older Go releases use the
+fallbacks.
 
 ```sh
-GOEXPERIMENT=simd go test ./internal/asm/simdbench
-GOMAXPROCS=1 GOEXPERIMENT=simd go test ./internal/asm/simdbench \
+go test ./internal/asm/simdbench
+GOMAXPROCS=1 go test ./internal/asm/simdbench \
   -run '^$' -bench '^BenchmarkCurrentVsSIMD$' -benchmem -count=10 \
   | tee simd.txt
 benchstat -col /implementation simd.txt
@@ -44,29 +33,15 @@ benchstat -col /implementation simd.txt
 If necessary, install `benchstat` with
 `go install golang.org/x/perf/cmd/benchstat@latest`.
 
-Do not change the `go` directive in `go.mod`. The Go 1.28 toolchain and
-`GOEXPERIMENT=simd` satisfy the source build constraints.
-
-On Windows PowerShell, run the full comparison:
-
-```powershell
-$env:GOTOOLCHAIN = "go1.28rc1"
-$env:GOEXPERIMENT = "simd"
-$env:GOAMD64 = "v1"
-$env:GOMAXPROCS = "1"
-go test ./internal/asm/simdbench
-go test ./internal/asm/simdbench -run '^$' `
-  -bench '^BenchmarkCurrentVsSIMD$' -benchmem -benchtime=200ms -count=10 -timeout=0 `
-  | Tee-Object -FilePath amd64-simd.txt
-benchstat -col /implementation amd64-simd.txt
-```
+Do not change the `go` directive in `go.mod`.
 
 Record `git rev-parse HEAD`, `go version`, CPU model, OS, selected vector
-width and processor affinity with the results. On a hybrid Intel CPU, use the
-same P-core affinity for each run. `GOAMD64=v1` still lets portable SIMD
-select wider supported vectors at runtime.
+width and processor affinity with the results.
 
 ## Result documents (Issue 6 follow-up)
+
+The AMD64 results describe the earlier assembly and the experimental candidates
+that were compared with it. Both are gone.
 
 - [RESULTS.md](RESULTS.md): measured ARM64 results, AMD64 instruction findings.
 - [RESULTS_AMD64.md](RESULTS_AMD64.md): native AMD64 tuning against assembly on an AVX512 host.
@@ -83,8 +58,6 @@ select wider supported vectors at runtime.
 - [RESULTS_ALL_ASM.md](RESULTS_ALL_ASM.md): first complete native AMD64 checkpoint. All 57 BLAS assembly entries, 402 matched real BLAS consumer cases, remaining losses, separate square-root production change.
 - [RESULTS_GO1271.md](RESULTS_GO1271.md): stock Go 1.27.1 investigations, retained candidates, correctness repairs, measured costs.
 - [RESULTS_ISSUE10.md](RESULTS_ISSUE10.md): ARM64 downstream regression traced to executable layout under Go 1.26.4, not the DGEMM threshold.
-
-SIMD candidates do not change AMD64 production BLAS dispatch.
 
 ## Scratch buffers and norms
 
@@ -111,12 +84,8 @@ tuning:
 - Real contiguous increment operations use their unitary candidates.
 - Dot and sum candidates use four independent accumulators. Explicit load
   spans remove redundant bounds checks.
-- On AMD64, native leaves avoid component scratch arrays for several strided
-  float32 and complex operations. Float64 sparse updates use scalar unrolling
-  where it is faster.
 - Fixed scalar prefix blocks keep the existing arithmetic order without
   intermediate staging.
-- Other architectures keep their established portable paths.
 
 These are comparison candidates. Their memory and address overhead against
 assembly is still significant.
@@ -131,31 +100,13 @@ keep integer moves through Go 1.27 optimization. Complex alpha broadcasts are
 outside the vector loop.
 
 [Intel documents penalties for AVX/SSE mixing](https://www.intel.com/content/dam/develop/external/us/en/documents/11mc12-avoiding-2bavx-sse-2btransition-2bpenalties-2brh-2bfinal-809104.pdf).
-Windows/AMD64 compiler output shows that these instructions are gone. Their
-effect on the office timings still needs native measurement.
-
-## Clean assembly comparisons
-
-For controlled AMD64 assembly comparisons, build the benchmark binary with
-`-tags simdbenchclean`. When AVX is available, the manifest, boundary and
-stride benchmarks then execute `VZEROUPPER` immediately before every current
-and candidate call. Both measurements include the same state-preparation cost.
-Kernels and production dispatch do not change.
-
-Keep these results separate from ordinary benchmark runs. Use the same
-benchmark harness and tag for both revisions. Instruction-state diagnostics
-reproduced an approximately fivefold slow state in the unchanged short assembly
-norm. One clear before the trial did not make timings stable.
-
-The optional `simdasmstate` tag gives explicit native/clean/dirty controls on
-Linux AMD64.
+The AMD64 kernels therefore do no scalar floating-point operations while they
+use 256-bit vectors.
 
 ## Open work
 
 - Portable mixed-precision and prefix fallbacks still mix scalar arithmetic
   with vectors.
-- The AMD64 Ddot leaf avoids scalar widening. Ordinary norms avoid the scaled
-  recurrence.
 - Efficient portable widening, reduction and scan operations are still
   possible improvements.
 - With future Go releases, recheck generated instructions before you keep a

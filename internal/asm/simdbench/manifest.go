@@ -2,10 +2,11 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package simdbench holds the AMD64 assembly-to-SIMD comparison inventory.
+// Package simdbench holds the inventory of kernels that have a portable
+// SIMD candidate.
 package simdbench
 
-// Entry describes one AMD64 assembly entry point and its Go SIMD comparison.
+// Entry describes one kernel and its portable SIMD candidate.
 type Entry struct {
 	Package string
 	Symbol  string
@@ -18,9 +19,9 @@ const (
 	CompositeSIMD = "composite-simd"
 )
 
-// AMD64Assembly is the complete inventory of BLAS-related assembly entry
-// points under internal/asm.
-var AMD64Assembly = []Entry{
+// Kernels is the inventory of BLAS-related kernels under internal/asm. AMD64
+// has its own Go SIMD kernels and does not build the candidates.
+var Kernels = []Entry{
 	{Package: "c128", Symbol: "AxpyInc", Mode: GatherSIMD},
 	{Package: "c128", Symbol: "AxpyIncTo", Mode: GatherSIMD},
 	{Package: "c128", Symbol: "AxpyUnitary", Mode: DirectSIMD},
