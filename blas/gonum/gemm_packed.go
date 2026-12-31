@@ -28,6 +28,9 @@ const (
 	// gemmPackedMinSplit is the smallest number of multiplications in a
 	// triangular operation that is split.
 	gemmPackedMinSplit = 1 << 13
+	// gemmPackedMinBackward is the smallest order of a triangular solve from the
+	// last unknown to the first that is split.
+	gemmPackedMinBackward = 64
 	// gemmPackedDiagonal is the order up to which a triangle of a symmetric
 	// update is computed as a full square.
 	gemmPackedDiagonal = 48
