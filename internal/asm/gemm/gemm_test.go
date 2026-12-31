@@ -17,6 +17,8 @@ func TestKernels(t *testing.T) {
 	}
 	testKernel(t, Float64, Dkernel)
 	testKernel(t, Float32, Skernel)
+	testPack(t, Float64, DpackRows, DpackCols)
+	testPack(t, Float32, SpackRows, SpackCols)
 }
 
 // testKernel compares every tile width with a reference loop. The entries are
@@ -54,6 +56,70 @@ func testKernel[T float](t *testing.T, s Shape, kernel func(nr, k int, a, b, c *
 						}
 					}
 				})
+			}
+		}
+	}
+}
+
+// testPack compares the packing routines with loops, with and without one zero
+// at each position.
+func testPack[T float](t *testing.T, s Shape,
+	rows func(k int, a *T, lda int, dst *T, alpha T) (int, bool),
+	cols func(k int, a *T, lda int, dst *T, alpha T) bool) {
+	const guard = 77
+	mr := s.MR
+	for _, k := range []int{1, 2, 3, 4, 7, 8, 9, 16, 19} {
+		for _, trans := range []bool{false, true} {
+			m, n := mr, k
+			if trans {
+				m, n = k, mr
+			}
+			for _, lda := range []int{n, n + 3} {
+				for zeroAt := -1; zeroAt < m*n; zeroAt++ {
+					a := make([]T, (m-1)*lda+n)
+					for i := range a {
+						a[i] = T(i + 1)
+					}
+					if zeroAt >= 0 {
+						a[zeroAt/n*lda+zeroAt%n] = 0
+					}
+					dst := make([]T, mr*k+1)
+					for i := range dst {
+						dst[i] = guard
+					}
+					done, zero := k, false
+					if trans {
+						zero = cols(k, &a[0], lda, &dst[0], -2)
+					} else {
+						done, zero = rows(k, &a[0], lda, &dst[0], -2)
+					}
+					if done > k || k-done > 7 {
+						t.Fatalf("%T k=%d: packed %d columns", T(0), k, done)
+					}
+					wantZero := false
+					for l := range k {
+						for r := range mr {
+							want := T(guard)
+							if l < done {
+								if trans {
+									want = -2 * a[l*lda+r]
+								} else {
+									want = -2 * a[r*lda+l]
+								}
+								wantZero = wantZero || want == 0
+							}
+							if got := dst[l*mr+r]; got != want {
+								t.Fatalf("%T trans=%v k=%d lda=%d: row %d column %d is %v, want %v", T(0), trans, k, lda, r, l, got, want)
+							}
+						}
+					}
+					if dst[mr*k] != guard {
+						t.Fatalf("%T trans=%v k=%d: write past the panel", T(0), trans, k)
+					}
+					if zero != wantZero {
+						t.Fatalf("%T trans=%v k=%d zeroAt=%d: zero is %v, want %v", T(0), trans, k, zeroAt, zero, wantZero)
+					}
+				}
 			}
 		}
 	}

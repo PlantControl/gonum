@@ -17,4 +17,6 @@ func TestKernelsAVX2(t *testing.T) {
 	cpuLevel = levelAVX2
 	testKernel(t, shape(levelAVX2, 8), Dkernel)
 	testKernel(t, shape(levelAVX2, 4), Skernel)
+	testPack(t, shape(levelAVX2, 8), DpackRows, DpackCols)
+	testPack(t, shape(levelAVX2, 4), SpackRows, SpackCols)
 }
