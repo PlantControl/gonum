@@ -222,7 +222,10 @@ func TestAMD64AssemblyManifest(t *testing.T) {
 				if end := strings.IndexByte(name, '('); end >= 0 {
 					name = name[:end]
 				}
-				if name == "cpuHasSSE3" { // CPU detection, not a kernel.
+				switch name {
+				case "cpuHasSSE3": // CPU detection, not a kernel.
+					continue
+				case "rotAVX", "swapAVX": // Without a portable SIMD candidate.
 					continue
 				}
 				got = append(got, pkg+"."+name)
