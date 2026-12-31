@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, simd ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, simd ]
 
 jobs:
 
@@ -87,3 +87,25 @@ jobs:
     - name: Upload-Coverage
       if: matrix.platform == 'ubuntu-latest'
       uses: codecov/codecov-action@v1
+
+  simd:
+    name: SIMD
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        experiment: ["", simd]
+    runs-on: ${{ matrix.platform }}
+    env:
+      # The SIMD kernels need Go 1.28.
+      GOTOOLCHAIN: go1.28rc1
+      GOEXPERIMENT: ${{ matrix.experiment }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    - name: Install Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: 1.27.x
+    - name: Test
+      run: go test -short ./blas/... ./lapack/... ./mat/... ./internal/asm/... ./floats/... ./cmplxs/...
