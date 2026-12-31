@@ -156,7 +156,7 @@ func dgemmParallel(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []f
 	// cache misses.
 
 	workers := dgemmParallelWorkerCount(m, n, k)
-	if dgemmUsePacked(m, n, k) && dgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers) {
+	if dgemmUsePacked(aTrans, bTrans, m, n, k) && dgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers) {
 		return
 	}
 	if workers == 0 {
@@ -299,7 +299,7 @@ func (job *dgemmBlockJob) block(i, j int) {
 
 // dgemmSerial is serial matrix multiply
 func dgemmSerial(aTrans, bTrans bool, m, n, k int, a []float64, lda int, b []float64, ldb int, c []float64, ldc int, alpha float64) {
-	if dgemmUsePacked(m, n, k) && dgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, 1) {
+	if dgemmUsePacked(aTrans, bTrans, m, n, k) && dgemmPacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, 1) {
 		return
 	}
 	dgemmSerialUnpacked(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha)

@@ -4,7 +4,11 @@
 
 package gonum
 
-import "plantcontrol.org/v1/gonum/internal/asm/gemm"
+import (
+	"runtime"
+
+	"plantcontrol.org/v1/gonum/internal/asm/gemm"
+)
 
 // Ilaenv returns algorithm tuning parameters for the algorithm given by the
 // input string. ispec specifies the parameter to return:
@@ -48,10 +52,7 @@ func (impl Implementation) Ilaenv(ispec int, name string, opts string, n1, n2, n
 			default:
 				panic(badName)
 			case "TRF":
-				if gemm.Float64.MR != 0 && 64 < min(n1, n2) && min(n1, n2) <= 512 {
-					return 16
-				}
-				return 64
+				return luBlockSize(min(n1, n2))
 			case "QRF", "RQF", "LQF", "QLF":
 				if sname {
 					return 32
@@ -78,10 +79,7 @@ func (impl Implementation) Ilaenv(ispec int, name string, opts string, n1, n2, n
 			default:
 				panic(badName)
 			case "TRF":
-				if gemm.Float64.MR != 0 && n1 <= 128 {
-					return 128
-				}
-				return 64
+				return choleskyBlockSize(n1)
 			}
 		case "SY":
 			switch c3 {
@@ -394,4 +392,45 @@ func (impl Implementation) Ilaenv(ispec int, name string, opts string, n1, n2, n
 		// Dhseqr and related functions for eigenvalue problems.
 		return impl.Iparmq(ispec, name, opts, n1, n2, n3, n4)
 	}
+}
+
+// luBlockSize returns the block size of Dgetrf for a matrix of order n. The
+// values for the packed kernels were measured on an Apple M1 Pro and on an Intel
+// Xeon with AVX-512.
+func luBlockSize(n int) int {
+	switch {
+	case gemm.Float64.MR == 0:
+		return 64
+	case runtime.GOARCH == "arm64":
+		switch {
+		case n <= 200:
+			return 8
+		case n <= 800:
+			return 16
+		}
+		return 32
+	case 64 < n && n <= 512:
+		return 16
+	}
+	return 64
+}
+
+// choleskyBlockSize returns the block size of Dpotrf for a matrix of order n,
+// measured like that of luBlockSize.
+func choleskyBlockSize(n int) int {
+	switch {
+	case gemm.Float64.MR == 0:
+		return 64
+	case runtime.GOARCH == "arm64":
+		switch {
+		case n <= 200:
+			return 16
+		case n <= 600:
+			return 32
+		}
+		return 48
+	case n <= 128:
+		return 128
+	}
+	return 64
 }

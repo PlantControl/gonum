@@ -28,7 +28,7 @@ func slevel3Split(k, n int) int {
 // ssyrkPacked computes the Ssyrk update of a triangle with positive order n. It
 // reports whether it did.
 func ssyrkPacked(ul blas.Uplo, tA blas.Transpose, n, k int, alpha float32, a []float32, lda int, beta float32, c []float32, ldc int) bool {
-	if gemm.Float32.MR == 0 || n < gemm.Float32.Lanes || k < gemmPackedMinDepth || n*n*k < 2*gemmPackedMinWork {
+	if gemm.Float32.MR == 0 || n < gemm.Float32.Lanes || k < gemmPackedMinDepth || n*n*k < gemmPackedMinSymmetric {
 		return false
 	}
 	if n <= gemmPackedDiagonal {
@@ -55,7 +55,7 @@ func ssyrkPacked(ul blas.Uplo, tA blas.Transpose, n, k int, alpha float32, a []f
 // ssyr2kPacked computes the Ssyr2k update of a triangle with positive order n.
 // It reports whether it did.
 func ssyr2kPacked(ul blas.Uplo, tA blas.Transpose, n, k int, alpha float32, a []float32, lda int, b []float32, ldb int, beta float32, c []float32, ldc int) bool {
-	if gemm.Float32.MR == 0 || n < gemm.Float32.Lanes || k < gemmPackedMinDepth || n*n*k < 2*gemmPackedMinWork {
+	if gemm.Float32.MR == 0 || n < gemm.Float32.Lanes || k < gemmPackedMinDepth || n*n*k < gemmPackedMinSymmetric {
 		return false
 	}
 	if n <= gemmPackedDiagonal {

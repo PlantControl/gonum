@@ -9,11 +9,10 @@ const (
 	// Smaller products do not repay the copies.
 	gemmPackedMinRows  = 4
 	gemmPackedMinDepth = 4
-	gemmPackedMinWork  = 1 << 12
-
-	// gemmPackedWorkerWork is the smallest number of multiplications for which
-	// it pays to start another goroutine.
-	gemmPackedWorkerWork = 1 << 20
+	gemmPackedMinWork  = 1 << 9
+	// gemmPackedMinSymmetric is the smallest number of multiplications in a
+	// packed symmetric update. A triangle of a small update costs an extra copy.
+	gemmPackedMinSymmetric = 1 << 13
 
 	// gemmPackedVectors is the number of vectors that a transposed triangular
 	// solve takes at once.
@@ -23,7 +22,7 @@ const (
 	gemmPackedTriangle = 16
 	// gemmPackedMinSplit is the smallest number of multiplications in a
 	// triangular operation that is split.
-	gemmPackedMinSplit = 1 << 15
+	gemmPackedMinSplit = 1 << 13
 	// gemmPackedDiagonal is the order up to which a triangle of a symmetric
 	// update is computed as a full square.
 	gemmPackedDiagonal = 48
