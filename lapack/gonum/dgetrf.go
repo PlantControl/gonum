@@ -53,6 +53,10 @@ func (impl Implementation) Dgetrf(m, n int, a []float64, lda int, ipiv []int) (o
 		panic(badLenIpiv)
 	}
 
+	if useRecursive(mn) {
+		return impl.dgetrfRecursive(m, n, a, lda, ipiv)
+	}
+
 	bi := blas64.Implementation()
 
 	nb := impl.Ilaenv(1, "DGETRF", " ", m, n, -1, -1)

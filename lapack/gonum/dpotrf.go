@@ -33,6 +33,10 @@ func (impl Implementation) Dpotrf(ul blas.Uplo, n int, a []float64, lda int) (ok
 		panic(shortA)
 	}
 
+	if useRecursive(n) {
+		return impl.dpotrfRecursive(ul, n, a, lda)
+	}
+
 	nb := impl.Ilaenv(1, "DPOTRF", string(ul), n, -1, -1, -1)
 	if nb <= 1 || n <= nb {
 		return impl.Dpotf2(ul, n, a, lda)
