@@ -13,6 +13,8 @@ import (
 	"plantcontrol.org/v1/gonum/internal/asm/gemm"
 )
 
+const sgemmElementSize = 4
+
 // sgemmPackPool holds packing buffers between calls.
 var sgemmPackPool = sync.Pool{New: func() any { return new(sgemmPackBuffer) }}
 
@@ -35,13 +37,16 @@ func sgemmPacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []flo
 		return false
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)
+	if workers > 1 && m < 2*workers*shape.MR && n > m {
+		sgemmPackedColumns(aTrans, bTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers)
+		return true
+	}
+	block := shape.Blocking(gemm.Caches(), sgemmElementSize, m, n, k)
 	buf := sgemmPackPool.Get().(*sgemmPackBuffer)
-	nr := shape.NR()
-	nc := gemmPackedCols / nr * nr
-	for jc := 0; jc < n; jc += nc {
-		cols := min(nc, n-jc)
-		for pc := 0; pc < k; pc += gemmPackedDepth {
-			depth := min(gemmPackedDepth, k-pc)
+	for jc := 0; jc < n; jc += block.Cols {
+		cols := min(block.Cols, n-jc)
+		for pc := 0; pc < k; pc += block.Depth {
+			depth := min(block.Depth, k-pc)
 			var bSub []float32
 			if bTrans {
 				bSub = b[jc*ldb+pc:]
@@ -65,17 +70,42 @@ func sgemmPacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []flo
 			} else {
 				slab.a = a[pc:]
 			}
-			if workers < 2 || m <= gemmPackedRows {
-				for i := 0; i < m; i += gemmPackedRows {
-					slab.rows(i, min(gemmPackedRows, m-i), buf)
+			if workers < 2 {
+				for i := 0; i < m; i += block.Rows {
+					slab.rows(i, min(block.Rows, m-i), buf)
 				}
 				continue
 			}
-			sgemmSlabParallel(slab, workers)
+			sgemmSlabParallel(slab, block.Rows, workers)
 		}
 	}
 	sgemmPackPool.Put(buf)
 	return true
+}
+
+// sgemmPackedColumns divides the columns of C between workers, for products with
+// too few rows to divide.
+func sgemmPackedColumns(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32, workers int) {
+	nr := gemm.Float32.NR()
+	step := roundUp((n+workers-1)/workers, nr)
+	var wg sync.WaitGroup
+	for j := 0; j < n; j += step {
+		bSub := b[j:]
+		if bTrans {
+			bSub = b[j*ldb:]
+		}
+		cols := min(step, n-j)
+		if j+cols == n {
+			sgemmSerial(aTrans, bTrans, m, cols, k, a, lda, bSub, ldb, c[j:], ldc, alpha)
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sgemmSerial(aTrans, bTrans, m, cols, k, a, lda, bSub, ldb, c[j:], ldc, alpha)
+		}()
+	}
+	wg.Wait()
 }
 
 // sgemmSlab is the product of one packed block of B with the matching columns
@@ -98,10 +128,11 @@ type sgemmSlab struct {
 	bFinite int32
 }
 
-// sgemmSlabParallel divides the rows of C between workers.
-func sgemmSlabParallel(s sgemmSlab, workers int) {
+// sgemmSlabParallel divides the rows of C between workers, in blocks of at most
+// the given number of rows.
+func sgemmSlabParallel(s sgemmSlab, rows, workers int) {
 	slab := &s
-	step := min(gemmPackedRows, roundUp((s.m+2*workers-1)/(2*workers), s.shape.MR))
+	step := min(rows, roundUp((s.m+2*workers-1)/(2*workers), s.shape.MR))
 	total := (s.m + step - 1) / step
 	workers = min(workers, total)
 	var next atomic.Int64
