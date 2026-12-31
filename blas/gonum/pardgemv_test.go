@@ -6,12 +6,12 @@ package gonum
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"testing"
 
 	"plantcontrol.org/v1/gonum/blas"
-	"plantcontrol.org/v1/gonum/floats"
 )
 
 // TestDgemvParallel exercises the row-block parallel Dgemv path against the
@@ -69,6 +69,7 @@ func checkDgemvParallel(t *testing.T, rnd *rand.Rand, tA blas.Transpose, m, n in
 	}
 	yGot := make([]float64, yLen)
 	copy(yGot, yWant)
+	yInit := append([]float64(nil), yWant...)
 
 	// Reference: force the serial kernel by calling dgemvSerial directly.
 	dgemvSerial(tA != blas.NoTrans, m, n, alpha, a, lda, x, beta, yWant)
@@ -77,8 +78,23 @@ func checkDgemvParallel(t *testing.T, rnd *rand.Rand, tA blas.Transpose, m, n in
 	// to the same serial kernel, for sizes above it dispatches dgemvParallel.
 	Implementation{}.Dgemv(tA, m, n, alpha, a, lda, x, 1, beta, yGot, 1)
 
-	if !floats.EqualApprox(yGot, yWant, 1e-12) {
-		t.Errorf("mismatch m=%d n=%d alpha=%v beta=%v trans=%v", m, n, alpha, beta, tA)
+	// The split changes how the kernels group the rows and so the order of the
+	// sums. Rounding errors are relative to the sum of the absolute values of
+	// the terms, which can be much larger than the result.
+	const tol = 8 * 0x1p-52
+	for i, want := range yWant {
+		size := math.Abs(beta * yInit[i])
+		for j, v := range x {
+			if tA == blas.NoTrans {
+				size += math.Abs(alpha * a[i*lda+j] * v)
+			} else {
+				size += math.Abs(alpha * a[j*lda+i] * v)
+			}
+		}
+		if diff := math.Abs(yGot[i] - want); !(diff <= tol*size) {
+			t.Errorf("m=%d n=%d alpha=%v beta=%v trans=%c: y[%d]=%v, want %v within %v", m, n, alpha, beta, tA, i, yGot[i], want, tol*size)
+			return
+		}
 	}
 }
 
