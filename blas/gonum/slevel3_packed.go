@@ -400,6 +400,31 @@ func striangleRegular(ul blas.Uplo, d blas.Diag, n int, a []float32, lda int) bo
 	return sum == 0
 }
 
+// striangleSparse estimates from a few rows whether less than one in
+// gemmPackedTriangleSparsity elements of a triangle, without the diagonal, is not zero.
+func striangleSparse(ul blas.Uplo, n int, a []float32, lda int) bool {
+	const rows = 16
+	var count, total int
+	for r := range rows {
+		i := (2*r + 1) * n / (2 * rows)
+		row := a[i*lda : i*lda+i]
+		if ul == blas.Upper {
+			row = a[i*lda+i+1 : i*lda+n]
+		}
+		total += len(row)
+		for _, v := range row {
+			if v != 0 {
+				count++
+			}
+		}
+		if count > rows*n/2/gemmPackedTriangleSparsity {
+			// The rows have about rows*n/2 elements together.
+			return false
+		}
+	}
+	return count*gemmPackedTriangleSparsity < total
+}
+
 // strmmPacked computes a product with a triangular matrix and reports whether
 // it did.
 func strmmPacked(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas.Diag, m, n int, alpha float32, a []float32, lda int, b []float32, ldb int) bool {

@@ -88,7 +88,10 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 		}
 		return
 	}
-	if dtrsmPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb) {
+	// The loops below skip the zeros of a matrix A on the left, which is faster
+	// than any kernel if it has few other elements.
+	sparse := s == blas.Left && n > 1 && m*m*n >= gemmPackedMinSparse && dtriangleSparse(ul, m, a, lda)
+	if !sparse && dtrsmPacked(s, ul, tA, d, m, n, alpha, a, lda, b, ldb) {
 		return
 	}
 	if useGEMMSIMD && s == blas.Left && n == 1 {
@@ -98,7 +101,7 @@ func (Implementation) Dtrsm(s blas.Side, ul blas.Uplo, tA blas.Transpose, d blas
 	// Keep backward substitution scalar because blocking reverses its
 	// coefficient accumulation order and can change finite results to Inf.
 	forward := ul == blas.Lower && tA == blas.NoTrans || ul == blas.Upper && tA != blas.NoTrans
-	if useGEMMSIMD && s == blas.Left && alpha == 1 && m >= 128 && n >= 16 && forward && gemmSIMDHardware() {
+	if !sparse && useGEMMSIMD && s == blas.Left && alpha == 1 && m >= 128 && n >= 16 && forward && gemmSIMDHardware() {
 		dtrsmLeftBlocked(ul, tA, d, m, n, a, lda, b, ldb)
 		return
 	}

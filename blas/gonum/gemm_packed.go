@@ -15,6 +15,11 @@ const (
 	// multiplications.
 	gemmPackedSparsity  = 16
 	gemmPackedMinSparse = 1 << 15
+	// gemmPackedTriangleSparsity is gemmPackedSparsity for a triangular solve.
+	gemmPackedTriangleSparsity = 8
+	// gemmPackedSparseWork is the smallest number of multiplications, most of
+	// them by zero, for which another worker saves time.
+	gemmPackedSparseWork = 1 << 21
 	// gemmPackedMinSymmetric is the smallest number of multiplications in a
 	// packed symmetric update. A triangle of a small update costs an extra copy.
 	gemmPackedMinSymmetric = 1 << 13
