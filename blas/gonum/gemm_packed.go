@@ -34,6 +34,17 @@ const (
 	// gemmPackedDiagonal is the order up to which a triangle of a symmetric
 	// update is computed as a full square.
 	gemmPackedDiagonal = 48
+
+	// gemmNarrowMinLength is the smallest length of the vectors, and of a
+	// block of rows, in a product with few rows or columns.
+	gemmNarrowMinLength = 8
+	// A product with fewer than gemmNarrowRows rows and a transposed B with at
+	// least gemmNarrowMinSize elements takes the rows one at a time.
+	gemmNarrowRows    = 8
+	gemmNarrowMinSize = 1 << 12
+	// gemmNarrowSparseColumns is the number of columns from which the loops
+	// that skip zeros are faster for a mostly zero A.
+	gemmNarrowSparseColumns = 5
 )
 
 // roundUp returns the smallest multiple of m that is at least n.
