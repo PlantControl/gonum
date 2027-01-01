@@ -202,6 +202,7 @@ cat level3float64.go \
 | gofmt -r 'dtrsmLeftBlocked -> strsmLeftBlocked' \
 | gofmt -r 'dgemmSerial -> sgemmSerial' \
 | gofmt -r 'dtrsmPacked -> strsmPacked' \
+| gofmt -r 'dtriangleSparse -> striangleSparse' \
 | gofmt -r 'dtrmmPacked -> strmmPacked' \
 | gofmt -r 'dsyrkPacked -> ssyrkPacked' \
 | gofmt -r 'dsyr2kPacked -> ssyr2kPacked' \

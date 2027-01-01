@@ -40,8 +40,8 @@ func sgemmUsePacked(aTrans, bTrans bool, m, n, k int) bool {
 //
 // Like the reference loops, sgemmPacked ignores the elements of B that are
 // multiplied by a zero alpha*A[i,l], even when they are infinite or NaN. It does
-// not compute products with a mostly zero A for which the reference loops, which
-// skip the zeros, are faster.
+// not pack a mostly zero A, for which the reference loops, which skip the zeros,
+// are faster.
 func sgemmPacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32, workers int) bool {
 	shape := gemm.Float32
 	if !sgemmUsePacked(aTrans, bTrans, m, n, k) {
@@ -49,7 +49,8 @@ func sgemmPacked(aTrans, bTrans bool, m, n, k int, a []float32, lda int, b []flo
 	}
 	if !bTrans && m*n*k >= gemmPackedMinSparse {
 		if aTrans && sgemmSparse(k, m, a, lda) || !aTrans && sgemmSparse(m, k, a, lda) {
-			return false
+			sgemmSkipZeros(aTrans, m, n, k, a, lda, b, ldb, c, ldc, alpha, workers)
+			return true
 		}
 	}
 	workers = min(workers, m*n*k/gemmPackedWorkerWork)
@@ -123,6 +124,34 @@ func sgemmSparse(m, n int, a []float32, lda int) bool {
 		}
 	}
 	return true
+}
+
+// sgemmSkipZeros computes C += alpha * op(A) * B with the reference loops, which
+// skip the zeros of A, and divides the rows of C between workers.
+func sgemmSkipZeros(aTrans bool, m, n, k int, a []float32, lda int, b []float32, ldb int, c []float32, ldc int, alpha float32, workers int) {
+	rows := func(i, m int) {
+		if aTrans {
+			sgemmSerialTransNot(m, n, k, a[i:], lda, b, ldb, c[i*ldc:], ldc, alpha)
+		} else {
+			sgemmSerialNotNot(m, n, k, a[i*lda:], lda, b, ldb, c[i*ldc:], ldc, alpha)
+		}
+	}
+	workers = min(workers, m, m*n*k/gemmPackedSparseWork)
+	if workers < 2 {
+		rows(0, m)
+		return
+	}
+	step := (m + workers - 1) / workers
+	var wg sync.WaitGroup
+	for i := step; i < m; i += step {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rows(i, min(step, m-i))
+		}()
+	}
+	rows(0, step)
+	wg.Wait()
 }
 
 // sgemmPackedColumns divides the columns of C between workers, for products with
